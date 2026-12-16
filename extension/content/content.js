@@ -112,13 +112,13 @@
     }
   }
 
-  function applyInlineShortsGrid(gridEl, cols) {
+  function applyInlineShelfGrid(gridEl, cols, rowGapVar = '--rt-grid-gap') {
     if (!gridEl) return;
-    gridEl.setAttribute('data-rt-inline-shorts-grid', 'true');
+    gridEl.setAttribute('data-rt-inline-shelf-grid', 'true');
     gridEl.style.setProperty('display', 'grid', 'important');
     gridEl.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
     gridEl.style.setProperty('column-gap', 'var(--rt-grid-gap, 16px)', 'important');
-    gridEl.style.setProperty('row-gap', 'var(--rt-grid-gap, 16px)', 'important');
+    gridEl.style.setProperty('row-gap', `var(${rowGapVar}, 16px)`, 'important');
     gridEl.style.setProperty('width', '100%', 'important');
     gridEl.style.setProperty('max-width', 'none', 'important');
     gridEl.style.setProperty('margin-left', '0', 'important');
@@ -126,6 +126,19 @@
     gridEl.style.setProperty('padding-left', '0', 'important');
     gridEl.style.setProperty('padding-right', '0', 'important');
     gridEl.style.setProperty('overflow', 'visible', 'important');
+  }
+
+  function resetSectionContentMargins(shelf) {
+    const parentSectionContent = shelf.closest('ytd-rich-section-renderer')?.querySelector(':scope > #content');
+    if (parentSectionContent) {
+      parentSectionContent.setAttribute('data-rt-inline-section-content', 'true');
+      parentSectionContent.style.setProperty('width', '100%', 'important');
+      parentSectionContent.style.setProperty('max-width', 'none', 'important');
+      parentSectionContent.style.setProperty('margin-left', '0', 'important');
+      parentSectionContent.style.setProperty('margin-right', '0', 'important');
+      parentSectionContent.style.setProperty('padding-left', '0', 'important');
+      parentSectionContent.style.setProperty('padding-right', '0', 'important');
+    }
   }
 
   function clearGridAnnotations() {
@@ -157,8 +170,8 @@
       el.style.removeProperty('padding-left');
       el.style.removeProperty('padding-right');
     });
-    document.querySelectorAll('[data-rt-inline-shorts-grid]').forEach((el) => {
-      el.removeAttribute('data-rt-inline-shorts-grid');
+    document.querySelectorAll('[data-rt-inline-shelf-grid]').forEach((el) => {
+      el.removeAttribute('data-rt-inline-shelf-grid');
       el.style.removeProperty('display');
       el.style.removeProperty('grid-template-columns');
       el.style.removeProperty('column-gap');
@@ -170,6 +183,18 @@
       el.style.removeProperty('padding-left');
       el.style.removeProperty('padding-right');
       el.style.removeProperty('overflow');
+    });
+    document.querySelectorAll('[data-rt-video-shelf]').forEach((el) => {
+      el.removeAttribute('data-rt-video-shelf');
+    });
+    document.querySelectorAll('[data-rt-video-grid]').forEach((el) => {
+      el.removeAttribute('data-rt-video-grid');
+    });
+    document.querySelectorAll('[data-rt-video-container]').forEach((el) => {
+      el.removeAttribute('data-rt-video-container');
+    });
+    document.querySelectorAll('[data-rt-video-vis]').forEach((el) => {
+      el.removeAttribute('data-rt-video-vis');
     });
     document.querySelectorAll('[data-rt-unhidden]').forEach((el) => {
       el.removeAttribute('data-rt-unhidden');
@@ -466,21 +491,16 @@
     const finalCols = Math.max(1, Math.min(effectiveShorts, measuredCount));
 
     shelf.style.setProperty('--rt-shelf-shorts-cols', String(finalCols));
-    applyInlineShortsGrid(gridEl, finalCols);
-
-    const parentSectionContent = shelf.closest('ytd-rich-section-renderer')?.querySelector(':scope > #content');
-    if (parentSectionContent) {
-      parentSectionContent.setAttribute('data-rt-inline-section-content', 'true');
-      parentSectionContent.style.setProperty('width', '100%', 'important');
-      parentSectionContent.style.setProperty('max-width', 'none', 'important');
-      parentSectionContent.style.setProperty('margin-left', '0', 'important');
-      parentSectionContent.style.setProperty('margin-right', '0', 'important');
-      parentSectionContent.style.setProperty('padding-left', '0', 'important');
-      parentSectionContent.style.setProperty('padding-right', '0', 'important');
-    }
+    applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap');
+    resetSectionContentMargins(shelf);
   }
 
-  async function syncShelvesAndShorts(active, effectiveShorts, gen) {
+  const NON_VIDEO_SHELF_SELECTOR =
+    'ytd-backstage-post-thread-renderer, ytd-post-renderer, [is-post], ytd-mini-game-card-view-model, ytd-game-card-view-model, [is-game-card], [is-mini-game-card], a[href^="/playables"]';
+
+  const VIDEO_CARD_SELECTOR = 'yt-lockup-view-model, ytd-rich-grid-media, a[href*="/watch"]';
+
+  async function syncShelvesAndShorts(active, effectiveVideos, effectiveShorts, gen) {
     if (!document.body) return;
 
     if (!active) {
@@ -506,12 +526,15 @@
     if (gen !== syncGeneration) return;
 
     // Manage ALL ytd-rich-shelf-renderer Shorts shelves (including 2026 shelves without [is-shorts] / [is-slim-media])
-    const richShortsShelves = Array.from(browse.querySelectorAll('ytd-rich-shelf-renderer')).filter(
-      (el) =>
-        el.hasAttribute('is-shorts') ||
-        Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-rich-grid-slim-media'))
+    const allRichShelves = Array.from(browse.querySelectorAll('ytd-rich-shelf-renderer'));
+    const richShortsSet = new Set(
+      allRichShelves.filter(
+        (el) =>
+          el.hasAttribute('is-shorts') ||
+          Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-rich-grid-slim-media'))
+      )
     );
-    for (const shelf of richShortsShelves) {
+    for (const shelf of richShortsSet) {
       if (gen !== syncGeneration) return;
       shelf.setAttribute('data-rt-shorts-shelf', 'true');
       const expanded = isShelfExpanded(shelf);
@@ -521,10 +544,11 @@
     }
 
     // Manage modern grid-shelf-view-model Shorts shelves (Item, ItemV2, LockupItem, single-row & multi-row)
-    const modernShortsShelves = Array.from(browse.querySelectorAll('grid-shelf-view-model')).filter((el) =>
-      Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2'))
+    const allModernShelves = Array.from(browse.querySelectorAll('grid-shelf-view-model'));
+    const modernShortsSet = new Set(
+      allModernShelves.filter((el) => Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2')))
     );
-    for (const shelf of modernShortsShelves) {
+    for (const shelf of modernShortsSet) {
       if (gen !== syncGeneration) return;
       shelf.setAttribute('data-rt-shorts-grid', 'true');
       const expanded = isShelfExpanded(shelf);
@@ -552,6 +576,59 @@
         );
       }
       await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveShorts, expanded, gen);
+    }
+
+    // Manage non-Shorts video shelves (e.g. Subscriptions "Most relevant" / "Najtrafniejsze")
+    // Always use effectiveVideos columns so cards match main feed size and never blow up to 100% width!
+    for (const shelf of allRichShelves) {
+      if (gen !== syncGeneration) return;
+      if (richShortsSet.has(shelf)) continue;
+      if (shelf.querySelector(NON_VIDEO_SHELF_SELECTOR)) continue;
+      const items = Array.from(shelf.querySelectorAll('ytd-rich-item-renderer'));
+      if (!items.some((el) => Boolean(el.querySelector(VIDEO_CARD_SELECTOR)))) continue;
+
+      shelf.setAttribute('data-rt-video-shelf', 'true');
+      const expanded = isShelfExpanded(shelf);
+      const gridEl = shelf.querySelector('#contents');
+      applyInlineShelfGrid(gridEl, effectiveVideos, '--rt-row-gap');
+      resetSectionContentMargins(shelf);
+
+      let populatedIdx = 0;
+      await processBatched(items, gen, (item) => {
+        if (item.querySelector(VIDEO_CARD_SELECTOR)) {
+          const idx = populatedIdx++;
+          if (item.hasAttribute('hidden') && (expanded || idx < effectiveVideos)) {
+            item.removeAttribute('hidden');
+            item.setAttribute('data-rt-unhidden', 'true');
+            item.setAttribute('data-rt-video-vis', 'show');
+          } else if (item.hasAttribute('data-rt-empty-slot')) {
+            item.removeAttribute('data-rt-empty-slot');
+          }
+        } else if (isBlockedOrEmptyAdSlot(item)) {
+          if (item.getAttribute('data-rt-empty-slot') !== 'true') {
+            item.setAttribute('data-rt-empty-slot', 'true');
+          }
+        }
+      });
+    }
+
+    for (const shelf of allModernShelves) {
+      if (gen !== syncGeneration) return;
+      if (modernShortsSet.has(shelf)) continue;
+      if (shelf.querySelector(NON_VIDEO_SHELF_SELECTOR)) continue;
+      if (!shelf.querySelector(VIDEO_CARD_SELECTOR)) continue;
+
+      shelf.setAttribute('data-rt-video-grid', 'true');
+      const rows = Array.from(
+        shelf.querySelectorAll('.ytGridShelfViewModelGridShelfRow, .yt-grid-shelf-view-model__grid-shelf-row')
+      );
+      let gridEl = rows[0] || null;
+      if (rows.length > 1 && rows[0].parentElement) {
+        rows[0].parentElement.setAttribute('data-rt-video-container', 'true');
+        gridEl = rows[0].parentElement;
+      }
+      applyInlineShelfGrid(gridEl, effectiveVideos, '--rt-row-gap');
+      resetSectionContentMargins(shelf);
     }
   }
 
@@ -656,7 +733,7 @@
       containerWidth: measuredWidth,
       videosPerRow: currentSettings.videosPerRow,
       shortsPerRow: currentSettings.shortsPerRow,
-      syncShortsWithVideos: currentSettings.syncShortsWithVideos,
+      syncShortsWithVideos: true,
       forceExactColumns: currentSettings.forceExactColumns,
       compactLayout: currentSettings.compactLayout,
     });
@@ -665,7 +742,7 @@
     if (active && container) {
       applyInlineGrid(container, isChannelShorts ? effectiveShorts : effectiveVideos);
     }
-    await syncShelvesAndShorts(active, effectiveShorts, gen);
+    await syncShelvesAndShorts(active, effectiveVideos, effectiveShorts, gen);
     if (active && container) {
       await syncEmptyAdSlotsAndPagination(container, pageType, effectiveVideos, gen);
     }

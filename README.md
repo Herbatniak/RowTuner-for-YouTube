@@ -4,7 +4,7 @@ Uniwersalna wtyczka Manifest V3 dla przeglądarek **Chromium** (Chrome, Edge, Br
 
 ## Funkcje / Features
 
-- **Filmy w rzędzie (1–10)** z szybkimi presetami (`4`, `5`, `6`, `8`) oraz **Shorts w rzędzie (2–12)**.
+- **Filmy w rzędzie (1–12)** z automatycznym skalowaniem i wyrównywaniem półek **Shorts** razem z siatką filmów (plus osobny przełącznik **Ukryj Shorts**).
 - **Inteligentne dopasowanie (Smart Responsive)** — automatycznie chroni przed zbyt wąskimi miniaturami na małych ekranach laptopów, przy skalowaniu DPI i w oknach split-screen, z opcją **„Wymuś dokładną liczbę kolumn”**.
 - **Karty filmów**: ukrywanie ikony profilu (awatara kanału), pokazywanie **całego tytułu bez ucinania**, skala czcionki (`80%–120%`) oraz tryb kompaktowych odstępów.
 - **Porządkowanie półek**: opcjonalne całkowite ukrycie sekcji Shorts, Postów społeczności oraz Gier (Playables).
@@ -51,11 +51,11 @@ node --test tests/rowtuner.test.mjs
 ```
 
 Wygenerowane paczki gotowe do wgrania w panelu dewelopera znajdziesz w folderze `dist/`:
-- `dist/rowtuner-for-youtube-v1.0.0-chrome.zip` — do **Chrome Web Store** (oraz Edge Add-ons)
-- `dist/rowtuner-for-youtube-v1.0.0-firefox.zip` — do **Firefox Add-ons (AMO)**
+- `dist/rowtuner-for-youtube-v1.0.3-chrome.zip` — do **Chrome Web Store** (oraz Edge Add-ons)
+- `dist/rowtuner-for-youtube-v1.0.3-firefox.zip` — do **Firefox Add-ons (AMO)**
 
 ### Publikacja w Chrome Web Store
 Wszystkie gotowe teksty opisowe, uzasadnienia uprawnień, tabela prywatności i lista kontrolna znajdują się w pliku [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md), a gotowa polityka prywatności w [PRIVACY.md](PRIVACY.md). Przed wysłaniem do sklepu:
 1. Zastąp dane kontaktowe (`<your-email@example.com>`) i opublikuj `PRIVACY.md` (np. na GitHub Pages).
 2. Zrób 1–3 zrzuty ekranu `1280×800` działającej wtyczki na YouTube.
-3. Wgraj `dist/rowtuner-for-youtube-v1.0.0-chrome.zip` w [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
+3. Wgraj `dist/rowtuner-for-youtube-v1.0.3-chrome.zip` w [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).

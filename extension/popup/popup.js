@@ -3,7 +3,6 @@
 
   const Config = globalThis.RowTunerConfig;
   const Settings = globalThis.RowTunerSettings;
-  const GridMath = globalThis.RowTunerGridMath;
   const I18n = globalThis.RowTunerI18n;
 
   if (!Settings || !I18n) return;
@@ -26,11 +25,6 @@
     els.controlsContainer = document.getElementById('controlsContainer');
     els.videosPerRow = document.getElementById('videosPerRow');
     els.videosPerRowValue = document.getElementById('videosPerRowValue');
-    els.syncShortsRow = document.getElementById('syncShortsRow');
-    els.syncShortsWithVideos = document.getElementById('syncShortsWithVideos');
-    els.shortsPerRow = document.getElementById('shortsPerRow');
-    els.shortsPerRowValue = document.getElementById('shortsPerRowValue');
-    els.shortsSliderGroup = document.getElementById('shortsSliderGroup');
     els.autoAdjustColumns = document.getElementById('autoAdjustColumns');
     els.hideAvatar = document.getElementById('hideAvatar');
     els.showFullTitle = document.getElementById('showFullTitle');
@@ -74,18 +68,6 @@
     els.videosPerRow.value = String(state.videosPerRow);
     els.videosPerRowValue.textContent = String(state.videosPerRow);
     updateSliderFill(els.videosPerRow);
-
-    const displayedShorts =
-      state.syncShortsWithVideos && GridMath
-        ? GridMath.computeSyncedShortsCount(state.videosPerRow)
-        : state.shortsPerRow;
-    els.syncShortsWithVideos.checked = state.syncShortsWithVideos;
-    els.syncShortsRow.classList.toggle('is-dimmed', state.hideShorts);
-    els.shortsPerRow.value = String(displayedShorts);
-    els.shortsPerRowValue.textContent = String(displayedShorts);
-    els.shortsPerRow.disabled = state.hideShorts || state.syncShortsWithVideos;
-    updateSliderFill(els.shortsPerRow);
-    els.shortsSliderGroup.classList.toggle('is-dimmed', state.hideShorts || state.syncShortsWithVideos);
 
     // Intuitive Auto-adjust switch is the logical inverse of forceExactColumns
     els.autoAdjustColumns.checked = !state.forceExactColumns;
@@ -218,13 +200,6 @@
       void flushSave();
     });
 
-    els.shortsPerRow.addEventListener('input', () => {
-      updateDebounced({ shortsPerRow: Number(els.shortsPerRow.value) });
-    });
-    els.shortsPerRow.addEventListener('change', () => {
-      void flushSave();
-    });
-
     els.fontScale.addEventListener('input', () => {
       updateDebounced({ fontScale: Number(els.fontScale.value) });
     });
@@ -241,7 +216,6 @@
     });
 
     const booleanControls = [
-      ['syncShortsWithVideos', els.syncShortsWithVideos],
       ['hideAvatar', els.hideAvatar],
       ['showFullTitle', els.showFullTitle],
       ['compactLayout', els.compactLayout],

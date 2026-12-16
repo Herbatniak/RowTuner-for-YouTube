@@ -293,8 +293,9 @@ async function runTests() {
       for (let i = 0; i < m.orderedVidsAboveShelf.length; i++) {
         assert.equal(m.orderedVidsAboveShelf[i], i, `Legacy cols=${cols}: video order must remain strictly sequential`);
       }
-      // Legacy Shorts shelf has 6 items, slider = 8 -> caps cleanly to 6 full-width items on 1 row with 0 gap
-      assert.equal(m.visibleShortsCount, 6, `Legacy cols=${cols}: should show all 6 available Shorts without gap`);
+      // Legacy Shorts shelf has 6 items, always synced proportionally to videosPerRow -> capped cleanly to <=6 with 0 gap
+      const expectedLegacyShorts = Math.min(6, Math.min(14, Math.max(3, Math.round(cols * 1.5))));
+      assert.equal(m.visibleShortsCount, expectedLegacyShorts, `Legacy cols=${cols}: synced Shorts count mismatch`);
       assert.equal(m.shortsRowCount, 1, `Legacy cols=${cols}: Shorts shelf must stay on 1 clean row`);
       assert.ok(m.shortsSpanRatio >= 0.98, `Legacy cols=${cols}: Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
     }
@@ -504,12 +505,81 @@ async function runTests() {
         spanRatio,
       };
     })()`);
-    assert.equal(chShorts.visibleCount, 14, 'Channel /shorts tab must keep all 14 Shorts visible even when hideShorts is ON');
-    assert.deepEqual(chShorts.rowCounts, [7, 7], 'Channel /shorts tab must render 2 exact full rows of 7');
+    assert.equal(chShorts.visibleCount, 16, 'Channel /shorts tab must keep all 16 Shorts visible even when hideShorts is ON');
+    assert.deepEqual(chShorts.rowCounts, [8, 8], 'Channel /shorts tab must render 2 exact full rows of 8 (synced from 5 videos)');
     assert.ok(chShorts.spanRatio >= 0.98, `Channel /shorts tab must fill >=98% width (got ${chShorts.spanRatio})`);
     const chShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-channel-shorts.png'), Buffer.from(chShot.data, 'base64'));
-    console.log('PASS [E2E] Channel /shorts tab: 2 full edge-to-edge rows of 7 verified');
+    console.log('PASS [E2E] Channel /shorts tab: 2 full edge-to-edge rows of 8 verified');
+
+    // -----------------------------------------------------------------------
+    // 2d. Subscriptions "Najtrafniejsze" ("Most relevant") Non-Shorts Video Shelf Regression
+    // -----------------------------------------------------------------------
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1920,
+      height: 1080,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await cdp.eval(`window.__rtMountScenario('subscriptions-2026')`);
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 6,
+      shortsPerRow: 8,
+      syncShortsWithVideos: true,
+      forceExactColumns: false,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: true,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'pl'
+    })`);
+    await waitFrames(cdp, 10);
+
+    const subsCheck = await cdp.eval(`(() => {
+      const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+      const cRect = contents.getBoundingClientRect();
+      const mainVid = contents.querySelector(':scope > ytd-rich-item-renderer[data-vid="0"]');
+      const mainVidW = mainVid.getBoundingClientRect().width;
+
+      const mostRel = contents.querySelector('[data-test-video-shelf="most-relevant"]');
+      const mostRelItems = Array.from(mostRel.querySelectorAll('ytd-rich-item-renderer'))
+        .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0)
+        .map(el => el.getBoundingClientRect())
+        .sort((a, b) => a.left - b.left);
+      const mostRelSpan = mostRelItems.length
+        ? (mostRelItems[mostRelItems.length - 1].right - mostRelItems[0].left) / cRect.width
+        : 0;
+      const mostRelMaxW = Math.max(0, ...mostRelItems.map(r => r.width));
+
+      const singleShelf = contents.querySelector('[data-test-video-shelf="single-item"]');
+      const singleItem = singleShelf.querySelector('ytd-rich-item-renderer');
+      const singleW = singleItem.getBoundingClientRect().width;
+
+      return {
+        mainVidW,
+        mostRelCount: mostRelItems.length,
+        mostRelSpan,
+        mostRelWidthDelta: Math.abs(mostRelMaxW - mainVidW),
+        singleWidthDelta: Math.abs(singleW - mainVidW),
+        singleW,
+      };
+    })()`);
+
+    assert.equal(subsCheck.mostRelCount, 6, `Subscriptions "Najtrafniejsze" must reveal all 6 videos in 1 row (got ${subsCheck.mostRelCount})`);
+    assert.ok(subsCheck.mostRelSpan >= 0.99, `Subscriptions "Najtrafniejsze" must span >=99% width (got ${subsCheck.mostRelSpan})`);
+    assert.ok(subsCheck.mostRelWidthDelta <= 2, `Subscriptions "Najtrafniejsze" card width must match main feed (${subsCheck.mostRelWidthDelta}px delta)`);
+    assert.ok(subsCheck.singleWidthDelta <= 2, `1-video shelf must NEVER blow up to full screen (singleW=${subsCheck.singleW} vs mainVidW=${subsCheck.mainVidW})`);
+
+    const subsShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-subscriptions-2026.png'), Buffer.from(subsShot.data, 'base64'));
+    console.log('PASS [E2E] Subscriptions "Najtrafniejsze": 6/6 full-width row + 1-item shelf card parity verified (0 full-screen blowup)');
 
     // -----------------------------------------------------------------------
     // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)
@@ -680,6 +750,9 @@ async function runTests() {
         const gearRect = document.getElementById('settingsToggleBtn').getBoundingClientRect();
         const donateHref = document.getElementById('donateBtn').href;
         const settingsDonateHref = document.getElementById('settingsDonateBtn').href;
+        const hasShortsSlider = Boolean(document.getElementById('shortsPerRow'));
+        const hasSyncShortsToggle = Boolean(document.getElementById('syncShortsWithVideos'));
+        const hasHideShortsToggle = Boolean(document.getElementById('hideShorts'));
         return {
           bg,
           pct,
@@ -691,10 +764,16 @@ async function runTests() {
           donateHeight: donateRect.height,
           donateHref,
           settingsDonateHref,
+          hasShortsSlider,
+          hasSyncShortsToggle,
+          hasHideShortsToggle,
         };
       })()`);
 
       assert.equal(check.bg, 'rgb(0, 0, 0)', `${lang}: Popup must be pitch-black dark by default`);
+      assert.equal(check.hasShortsSlider, false, `${lang}: Separate Shorts slider must be removed`);
+      assert.equal(check.hasSyncShortsToggle, false, `${lang}: Separate Sync Shorts toggle must be removed`);
+      assert.equal(check.hasHideShortsToggle, true, `${lang}: Hide Shorts toggle must remain present`);
       assert.ok(check.pct.endsWith('%'), `${lang}: Filled blue slider must set --pct CSS variable`);
       assert.equal(check.overflowX, false, `${lang}: Popup must have zero horizontal overflow`);
       assert.ok(check.headerHeight <= 58, `${lang}: Header wrapped/too tall (${check.headerHeight}px)`);

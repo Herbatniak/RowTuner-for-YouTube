@@ -52,14 +52,14 @@
       width: 100%;
       margin: 12px 0 24px;
     }
-    ytd-rich-shelf-renderer[is-shorts] {
+    ytd-rich-shelf-renderer {
       display: block;
       width: 100%;
       padding: 8px 0;
       border-top: 1px solid #333;
       border-bottom: 1px solid #333;
     }
-    ytd-rich-shelf-renderer[is-shorts] #contents.ytd-rich-shelf-renderer {
+    ytd-rich-shelf-renderer #contents.ytd-rich-shelf-renderer {
       display: flex;
       flex-wrap: wrap;
     }
@@ -345,12 +345,42 @@
         return section;
       }
 
+      function makeSubscriptionsVideoShelf(testName, totalCount, visibleInitially) {
+        const section = document.createElement('ytd-rich-section-renderer');
+        section.dataset.testVideoShelf = testName;
+        const secContent = document.createElement('div');
+        secContent.id = 'content';
+        secContent.className = 'style-scope ytd-rich-section-renderer';
+        const shelf = document.createElement('ytd-rich-shelf-renderer');
+        shelf.className = 'style-scope ytd-rich-section-renderer';
+        const dism = document.createElement('div');
+        dism.id = 'dismissible';
+        const sc = document.createElement('div');
+        sc.id = 'contents';
+        sc.className = 'style-scope ytd-rich-shelf-renderer';
+        for (let i = 0; i < totalCount; i++) {
+          const v = makeModernVideo(1000 + i);
+          delete v.dataset.vid;
+          v.dataset.shelfVid = `${testName}-${i}`;
+          if (i >= visibleInitially) v.setAttribute('hidden', '');
+          sc.appendChild(v);
+        }
+        dism.appendChild(sc);
+        shelf.appendChild(dism);
+        secContent.appendChild(shelf);
+        section.appendChild(secContent);
+        return section;
+      }
+
       window.__rtMountScenario = (kind) => {
         const mount = document.getElementById('mount');
         mount.innerHTML = '';
 
         const browse = document.createElement('ytd-browse');
-        browse.setAttribute('page-subtype', kind === 'channel-shorts' ? 'channels' : 'home');
+        browse.setAttribute(
+          'page-subtype',
+          kind === 'channel-shorts' ? 'channels' : kind === 'subscriptions-2026' ? 'subscriptions' : 'home'
+        );
         const grid = document.createElement('ytd-rich-grid-renderer');
         const contents = document.createElement('div');
         contents.id = 'contents';
@@ -412,9 +442,17 @@
           contents.appendChild(makeModernVideo(v++));
           contents.appendChild(makeRealHome2026ShortsShelf(5, 2));
           for (let i = 0; i < 16; i++) contents.appendChild(makeModernVideo(v++));
+        } else if (kind === 'subscriptions-2026') {
+          history.replaceState({}, '', '/feed/subscriptions');
+          // Subscriptions page: "Najtrafniejsze" (Most relevant) non-Shorts video shelf (6 videos, 3 hidden),
+          // plus a 1-video shelf (must NEVER blow up to 100% width!), a Shorts shelf, and 12 main feed videos.
+          contents.appendChild(makeSubscriptionsVideoShelf('most-relevant', 6, 3));
+          contents.appendChild(makeSubscriptionsVideoShelf('single-item', 1, 1));
+          contents.appendChild(makeRealHome2026ShortsShelf(5, 2));
+          for (let i = 0; i < 12; i++) contents.appendChild(makeModernVideo(i));
         } else if (kind === 'channel-shorts') {
           history.replaceState({}, '', '/@testchannel/shorts');
-          for (let i = 0; i < 14; i++) {
+          for (let i = 0; i < 16; i++) {
             const s = document.createElement('ytd-rich-item-renderer');
             s.setAttribute('is-slim-media', '');
             s.dataset.channelShort = String(i);

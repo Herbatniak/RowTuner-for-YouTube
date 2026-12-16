@@ -87,25 +87,6 @@
             </div>
             <input type="range" id="videosPerRow" class="range-input" min="1" max="12" step="1" value="5">
           </div>
-
-          <label class="row toggle-row toggle-row-multiline" id="syncShortsRow">
-            <span class="row-text">
-              <span class="row-label" data-i18n="syncShorts">Sync Shorts with videos</span>
-              <span class="row-hint" data-i18n="syncShortsHint">Match Shorts count and edges to the video row</span>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="syncShortsWithVideos" role="switch" checked>
-              <span class="switch-track"></span>
-            </span>
-          </label>
-
-          <div class="row slider-row" id="shortsSliderGroup">
-            <div class="slider-top">
-              <label for="shortsPerRow" class="row-label" data-i18n="shortsPerRow">Shorts per row</label>
-              <output for="shortsPerRow" id="shortsPerRowValue" class="row-value">7</output>
-            </div>
-            <input type="range" id="shortsPerRow" class="range-input" min="2" max="14" step="1" value="7">
-          </div>
         </section>
 
         <h2 class="section-heading" data-i18n="sectionAppearance">Card appearance</h2>
@@ -208,13 +189,12 @@
 
       <input type="file" id="importFileInput" accept="application/json,.json" hidden>
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-      <div class="version-note">v1.0.2</div>
+      <div class="version-note">v1.0.3</div>
     </section>
   </div>
 
   <script src="../shared/config.js"></script>
   <script src="../shared/settings.js"></script>
-  <script src="../shared/grid-math.js"></script>
   <script src="../shared/i18n.js"></script>
   <script src="popup.js"></script>
 </body>

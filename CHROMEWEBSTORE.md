@@ -14,8 +14,8 @@ Customize videos and Shorts per row on YouTube, hide channel avatars, show full 
 Take control of your YouTube feed density and layout on any screen size, from compact laptops to ultrawide monitors.
 
 Key features:
-Customize how many videos appear per row (1 to 12) for any screen size
-Customize how many Shorts appear per row (2 to 14), sync them automatically with video rows, or hide Shorts shelves completely
+Customize how many videos appear per row (1 to 12) for any screen size — Shorts shelves automatically scale and align edge-to-edge with your video rows
+Optionally hide Shorts shelves completely with a single switch
 Smart responsive scaling automatically prevents cramped thumbnails on narrow windows and high-DPI laptop screens, with an optional toggle to force your exact column count
 Hide channel profile avatars to reclaim space and keep the focus on thumbnails and titles
 Show full, untruncated video titles without ellipsis cutoff
@@ -136,6 +136,7 @@ Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.0.3 | 2026-12-16 | Fixed Subscriptions "Most relevant" and other non-Shorts video shelves blowing up to full-screen width by scoping item rules and applying uniform CSS Grid columns; simplified popup by unifying Shorts scaling with Videos per row. | Draft |
 | 1.0.2 | 2026-12-16 | Raised limits to 12 videos and 14 Shorts per row with improved Auto-Adjust thresholds, added inline grid enforcement and 0px adblock ghost-cell collapsing, filtered empty Shorts placeholders for 100% full-width Shorts shelves, and added 2026 camelCase full-title & avatar selectors. | Draft |
 | 1.0.1 | 2026-12-16 | Rebuilt grid engine on native CSS Grid (`grid-auto-flow: dense`), added Shorts-to-videos sync toggle, 8 languages, Ko-fi support link, and full 2026 YouTube Home Shorts shelf (`ytdRichItemRendererHost`) compatibility. | Draft |
 | 1.0.0 | 2026-12-16 | Initial release: customizable videos/Shorts per row, smart responsive scaling, hide channel avatar, full titles, font scale, compact layout, shelf hiding, per-page toggles, EN/PL localization, JSON export/import. | Draft |

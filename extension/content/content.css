@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.2)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.3)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -90,8 +90,13 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) #content.ytd-rich-section-r
   box-sizing: border-box !important;
 }
 
-/* Main grid items fill 100% of their CSS Grid track cleanly */
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents ytd-rich-item-renderer {
+/* Main grid items and explicitly managed shelf items fill 100% of their CSS Grid track cleanly
+   (scoped strictly so unmanaged flex shelves never blow up to 100% viewport width!) */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-item-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[is-shorts] ytd-rich-item-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] ytd-rich-item-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] ytd-rich-item-renderer {
   width: 100% !important;
   max-width: none !important;
   min-width: 0 !important;
@@ -107,20 +112,20 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer:has(
   display: none !important;
 }
 
-/* Force inner video, visible ad (without AdBlock), and Shorts wrappers to fill 100% of their grid cell */
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer > #content,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-media,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-media > #dismissible,
-html[data-rt-active="true"] ytd-browse:not([hidden]) yt-lockup-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) .yt-lockup-view-model-wiz,
-html[data-rt-active="true"] ytd-browse:not([hidden]) .yt-lockup-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-thumbnail,
-html[data-rt-active="true"] ytd-browse:not([hidden]) yt-thumbnail-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-ad-slot-renderer,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-in-feed-ad-layout-renderer,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-slim-media,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytm-shorts-lockup-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytm-shorts-lockup-view-model-v2 {
+/* Force inner video, visible ad (without AdBlock), and Shorts wrappers inside rich grids to fill 100% of their grid cell */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-media,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-media > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer yt-lockup-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer .yt-lockup-view-model-wiz,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer .yt-lockup-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-thumbnail,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer yt-thumbnail-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-ad-slot-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-in-feed-ad-layout-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-slim-media,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytm-shorts-lockup-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytm-shorts-lockup-view-model-v2 {
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
@@ -305,6 +310,103 @@ html[data-rt-active="true"]
   grid-shelf-view-model
   [data-rt-shorts-vis="hide"] {
   display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   2b. Non-Shorts Video Shelves (e.g., Subscriptions "Most relevant" / "Najtrafniejsze")
+       Uses exact --rt-videos-per-row columns so cards match main feed size
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) grid-shelf-view-model[data-rt-video-grid="true"] {
+  --ytd-rich-grid-items-per-row: var(--rt-videos-per-row, 5) !important;
+  --ytd-rich-grid-item-margin: var(--rt-grid-gap, 16px) !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-shelf-renderer[data-rt-video-shelf="true"]
+  #contents,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  .ytGridShelfViewModelGridShelfRow,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  .yt-grid-shelf-view-model__grid-shelf-row,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-container="true"] {
+  display: grid !important;
+  grid-template-columns: repeat(var(--rt-videos-per-row, 5), minmax(0, 1fr)) !important;
+  column-gap: var(--rt-grid-gap, 16px) !important;
+  row-gap: var(--rt-row-gap, 28px) !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-container="true"]
+  > .ytGridShelfViewModelGridShelfRow,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-container="true"]
+  > .yt-grid-shelf-view-model__grid-shelf-row {
+  display: contents !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  .ytGridShelfViewModelGridShelfItem,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  .ytGridShelfViewModelGridShelfItemV2,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  .ytGridShelfViewModelLockupItem,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-video-grid="true"]
+  .yt-grid-shelf-view-model__grid-shelf-item {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[data-rt-video-shelf="true"]
+  ytd-rich-item-renderer[data-rt-video-vis="show"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[data-rt-video-shelf="true"]
+  ytd-rich-item-renderer[hidden][data-rt-video-vis="show"] {
+  display: block !important;
 }
 
 /* --------------------------------------------------------------------------
