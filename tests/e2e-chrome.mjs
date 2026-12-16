@@ -220,6 +220,7 @@ async function measureGridAboveShelf(cdp) {
       visibleShortsCount: shortsItems.length,
       shortsRowCount: shortsRows.length,
       shortsSpanRatio,
+      maxShortWidth: Math.max(0, ...shortsRects.map(r => r.width)),
     };
   })()`);
 }
@@ -293,11 +294,17 @@ async function runTests() {
       for (let i = 0; i < m.orderedVidsAboveShelf.length; i++) {
         assert.equal(m.orderedVidsAboveShelf[i], i, `Legacy cols=${cols}: video order must remain strictly sequential`);
       }
-      // Legacy Shorts shelf has 6 items, always synced proportionally to videosPerRow -> capped cleanly to <=6 with 0 gap
-      const expectedLegacyShorts = Math.min(6, Math.min(14, Math.max(3, Math.round(cols * 1.5))));
+      // Legacy Shorts shelf has 6 items, synced proportionally to videosPerRow:
+      // when shelf has >= synced count -> 100% width; when fewer -> compact size guard prevents oversized cards
+      const expectedSynced = Math.min(14, Math.max(3, Math.round(cols * 1.5)));
+      const expectedLegacyShorts = Math.min(6, expectedSynced);
       assert.equal(m.visibleShortsCount, expectedLegacyShorts, `Legacy cols=${cols}: synced Shorts count mismatch`);
       assert.equal(m.shortsRowCount, 1, `Legacy cols=${cols}: Shorts shelf must stay on 1 clean row`);
-      assert.ok(m.shortsSpanRatio >= 0.98, `Legacy cols=${cols}: Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
+      if (m.visibleShortsCount >= expectedSynced) {
+        assert.ok(m.shortsSpanRatio >= 0.98, `Legacy cols=${cols}: Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
+      } else {
+        assert.ok(m.maxShortWidth <= 215, `Legacy cols=${cols}: partial Shorts shelf must stay compact <=215px wide (got ${Math.round(m.maxShortWidth)}px)`);
+      }
     }
     console.log('PASS [E2E] Legacy YouTube DOM (cols 2..8): 100% full-width flush rows, 0 hidden videos, 0 ad/Shorts gaps');
 
@@ -562,6 +569,11 @@ async function runTests() {
       const singleItem = singleShelf.querySelector('ytd-rich-item-renderer');
       const singleW = singleItem.getBoundingClientRect().width;
 
+      const subsShortsShelf = contents.querySelector('[data-test-shelf="shorts-real-2026"]');
+      const subsShortsItems = Array.from(subsShortsShelf.querySelectorAll('ytd-rich-item-renderer'))
+        .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20)
+        .map(el => el.getBoundingClientRect());
+
       return {
         mainVidW,
         mostRelCount: mostRelItems.length,
@@ -569,6 +581,9 @@ async function runTests() {
         mostRelWidthDelta: Math.abs(mostRelMaxW - mainVidW),
         singleWidthDelta: Math.abs(singleW - mainVidW),
         singleW,
+        subsShortsCount: subsShortsItems.length,
+        subsShortMaxW: Math.max(0, ...subsShortsItems.map(r => r.width)),
+        subsShortMaxH: Math.max(0, ...subsShortsItems.map(r => r.height)),
       };
     })()`);
 
@@ -576,10 +591,13 @@ async function runTests() {
     assert.ok(subsCheck.mostRelSpan >= 0.99, `Subscriptions "Najtrafniejsze" must span >=99% width (got ${subsCheck.mostRelSpan})`);
     assert.ok(subsCheck.mostRelWidthDelta <= 2, `Subscriptions "Najtrafniejsze" card width must match main feed (${subsCheck.mostRelWidthDelta}px delta)`);
     assert.ok(subsCheck.singleWidthDelta <= 2, `1-video shelf must NEVER blow up to full screen (singleW=${subsCheck.singleW} vs mainVidW=${subsCheck.mainVidW})`);
+    assert.equal(subsCheck.subsShortsCount, 5, `Subscriptions Shorts shelf must show all 5 real Shorts (got ${subsCheck.subsShortsCount})`);
+    assert.ok(subsCheck.subsShortMaxW <= 215, `Subscriptions Shorts must stay compact <=215px wide (got ${Math.round(subsCheck.subsShortMaxW)}px)`);
+    assert.ok(subsCheck.subsShortMaxH <= 390, `Subscriptions Shorts must stay compact <=390px tall (got ${Math.round(subsCheck.subsShortMaxH)}px)`);
 
     const subsShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-subscriptions-2026.png'), Buffer.from(subsShot.data, 'base64'));
-    console.log('PASS [E2E] Subscriptions "Najtrafniejsze": 6/6 full-width row + 1-item shelf card parity verified (0 full-screen blowup)');
+    console.log(`PASS [E2E] Subscriptions "Najtrafniejsze" + compact Shorts (${Math.round(subsCheck.subsShortMaxW)}x${Math.round(subsCheck.subsShortMaxH)}px) verified`);
 
     // -----------------------------------------------------------------------
     // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)

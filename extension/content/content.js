@@ -218,6 +218,10 @@
       el.removeAttribute('data-rt-unhidden');
       el.setAttribute('hidden', '');
     });
+    document.querySelectorAll('[data-rt-unhidden-style]').forEach((el) => {
+      el.removeAttribute('data-rt-unhidden-style');
+      el.style.display = 'none';
+    });
     document.querySelectorAll('[data-rt-empty-slot]').forEach((el) => {
       el.removeAttribute('data-rt-empty-slot');
     });
@@ -453,7 +457,7 @@
     return false;
   }
 
-  async function applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveShorts, expanded, gen) {
+  async function applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveVideos, effectiveShorts, containerWidth, expanded, gen) {
     const populatedItems = [];
     const emptyItems = [];
     for (const item of rawItems) {
@@ -481,6 +485,10 @@
             el.removeAttribute('hidden');
             el.setAttribute('data-rt-unhidden', 'true');
           }
+          if (el.style.display === 'none') {
+            el.style.removeProperty('display');
+            el.setAttribute('data-rt-unhidden-style', 'true');
+          }
         } else if (idx < targetCount) {
           if (el.getAttribute('data-rt-shorts-vis') !== 'show') {
             el.setAttribute('data-rt-shorts-vis', 'show');
@@ -488,6 +496,10 @@
           if (el.hasAttribute('hidden')) {
             el.removeAttribute('hidden');
             el.setAttribute('data-rt-unhidden', 'true');
+          }
+          if (el.style.display === 'none') {
+            el.style.removeProperty('display');
+            el.setAttribute('data-rt-unhidden-style', 'true');
           }
         } else if (el.getAttribute('data-rt-shorts-vis') !== 'hide') {
           el.setAttribute('data-rt-shorts-vis', 'hide');
@@ -506,7 +518,21 @@
     const sliceToMeasure = expanded ? activeItems : activeItems.slice(0, targetCount);
     const visibleRenderedCount = sliceToMeasure.filter((el) => el.getBoundingClientRect().height > 20).length;
     const measuredCount = visibleRenderedCount > 0 ? visibleRenderedCount : targetCount;
-    const finalCols = Math.max(1, Math.min(effectiveShorts, measuredCount));
+    let finalCols = Math.max(1, Math.min(effectiveShorts, measuredCount));
+
+    // Keep single 5-item Shorts shelves (e.g. Subscriptions) compact instead of giant ~313x557px billboards,
+    // while preserving 100% full-width merged 8-10 Short rows on Home.
+    const shelfWidth = (gridEl && gridEl.clientWidth > 200 ? gridEl.clientWidth : 0) || containerWidth;
+    if (shelfWidth > 200 && finalCols < effectiveShorts) {
+      const gap = currentSettings.compactLayout ? 10 : 16;
+      const currentCardWidth = (shelfWidth - gap * (finalCols - 1)) / finalCols;
+      const videoCardWidth = (shelfWidth - gap * (effectiveVideos - 1)) / Math.max(1, effectiveVideos);
+      const maxShortWidth = Math.min(205, Math.max(155, videoCardWidth * 0.9));
+      if (currentCardWidth > maxShortWidth) {
+        const minColsForSize = Math.max(1, Math.ceil((shelfWidth + gap) / (maxShortWidth + gap)));
+        finalCols = Math.max(finalCols, Math.min(effectiveShorts, minColsForSize));
+      }
+    }
 
     shelf.style.setProperty('--rt-shelf-shorts-cols', String(finalCols));
     applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap');
@@ -601,7 +627,7 @@
     }
   }
 
-  async function syncShelvesAndShorts(active, pageType, effectiveVideos, effectiveShorts, gen) {
+  async function syncShelvesAndShorts(active, pageType, effectiveVideos, effectiveShorts, containerWidth, gen) {
     if (!document.body) return;
 
     if (!active) {
@@ -651,7 +677,7 @@
       const expanded = isShelfExpanded(shelf);
       const rawItems = Array.from(shelf.querySelectorAll('ytd-rich-item-renderer'));
       const gridEl = shelf.querySelector('#contents');
-      await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveShorts, expanded, gen);
+      await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveVideos, effectiveShorts, containerWidth, expanded, gen);
     }
 
     // Manage modern grid-shelf-view-model Shorts shelves (Item, ItemV2, LockupItem, single-row & multi-row)
@@ -704,7 +730,7 @@
       shelf.setAttribute('data-rt-shorts-grid', 'true');
       const expanded = isShelfExpanded(shelf);
       const { gridEl, rawItems } = getModernGridAndItems(shelf);
-      await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveShorts, expanded, gen);
+      await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveVideos, effectiveShorts, containerWidth, expanded, gen);
     }
 
     // Manage non-Shorts video shelves (e.g. Subscriptions "Most relevant" / "Najtrafniejsze")
@@ -871,7 +897,7 @@
     if (active && container) {
       applyInlineGrid(container, isChannelShorts ? effectiveShorts : effectiveVideos);
     }
-    await syncShelvesAndShorts(active, pageType, effectiveVideos, effectiveShorts, gen);
+    await syncShelvesAndShorts(active, pageType, effectiveVideos, effectiveShorts, measuredWidth, gen);
     if (active && container) {
       await syncEmptyAdSlotsAndPagination(container, pageType, effectiveVideos, gen);
     }
