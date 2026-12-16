@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "RowTuner for YouTube",
+    "description": "Nazwa wtyczki"
+  },
+  "extDescription": {
+    "message": "Dostosuj liczbę filmów i Shorts w rzędzie na YouTube, ukrywaj awatary, pokazuj pełne tytuły i porządkuj sekcje.",
+    "description": "Krótki opis wyświetlany na stronie rozszerzeń i w sklepie (maks. 132 znaki)"
+  }
+}

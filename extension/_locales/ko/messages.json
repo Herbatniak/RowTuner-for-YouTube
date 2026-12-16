@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "RowTuner for YouTube",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "YouTube 한 줄당 동영상과 Shorts 개수를 조절하고, 채널 아이콘 숨기기, 전체 제목 표시, 섹션 정리를 지원합니다.",
+    "description": "스토어 짧은 설명 (최대 132자)"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "RowTuner for YouTube",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Customize videos and Shorts per row on YouTube, hide channel avatars, show full video titles, and declutter feed shelves.",
+    "description": "Short description shown in browser extensions page and web store (max 132 chars)"
+  }
+}

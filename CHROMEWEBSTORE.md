@@ -1,0 +1,149 @@
+# Chrome Web Store Listing — RowTuner for YouTube
+
+> Last Updated: 2026-12-16
+
+## Store Listing
+
+**Extension Name** [REQUIRED]
+RowTuner for YouTube
+
+**Short Description** [REQUIRED]
+Customize videos and Shorts per row on YouTube, hide channel avatars, show full video titles, and declutter feed shelves.
+
+**Detailed Description** [REQUIRED]
+Take control of your YouTube feed density and layout on any screen size, from compact laptops to ultrawide monitors.
+
+Key features:
+Customize how many videos appear per row (1 to 12) for any screen size
+Customize how many Shorts appear per row (2 to 14), sync them automatically with video rows, or hide Shorts shelves completely
+Smart responsive scaling automatically prevents cramped thumbnails on narrow windows and high-DPI laptop screens, with an optional toggle to force your exact column count
+Hide channel profile avatars to reclaim space and keep the focus on thumbnails and titles
+Show full, untruncated video titles without ellipsis cutoff
+Adjust text scale (80% to 120%) and enable compact spacing for high-density grids
+Optionally hide Community Posts and Playables (Games) shelves
+Choose where RowTuner is active: Home, Subscriptions, and Channel pages (Videos, Shorts, and Live tabs)
+Live preview as you adjust sliders — no page reload required
+Automatic light and dark theme, plus Polish and English interface support
+Your settings sync across your signed-in browsers, with one-click JSON export and import for easy backup or transfer between browsers
+
+How to use:
+1. Install RowTuner for YouTube and pin it to your toolbar.
+2. Open YouTube (Home, Subscriptions, or any Channel page).
+3. Click the RowTuner icon to adjust columns, Shorts, avatars, full titles, font size, and shelf visibility in real time.
+
+Privacy & permissions:
+RowTuner only runs on www.youtube.com and only stores your layout preferences. It never tracks your watch history, never collects personal data, and never sends data to external servers.
+
+Support & feedback:
+Report bugs or suggest features via the support link listed on this page.
+
+**Category** [REQUIRED]
+Productivity
+
+**Single Purpose** [REQUIRED]
+Customizes the number of videos and Shorts per row and card appearance on YouTube feeds.
+
+**Primary Language** [REQUIRED]
+English
+
+*(Bundled localizations: English, Polish, Spanish, German, French, Portuguese (Brazil), Japanese, Korean)*
+
+---
+
+## Graphics & Assets
+
+| Asset | Dimensions | Status | Filename |
+|-------|-----------|--------|----------|
+| Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `extension/icons/icon-128.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 | ⬜ Not created | `store-assets/screenshot-1-home-grid.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 | ⬜ Not created | `store-assets/screenshot-2-popup-cards.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 | ⬜ Not created | `store-assets/screenshot-3-before-after.png` |
+| Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | `store-assets/promo-small-440x280.png` |
+
+### Screenshot Notes
+Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1280×800** on YouTube:
+1. **Screenshot 1 (Required)**: YouTube Home with 6 videos per row, full titles enabled, and the RowTuner popup open on the right.
+2. **Screenshot 2 (Recommended)**: Video cards close-up showing hidden channel avatars, full multi-line titles, and compact spacing.
+3. **Screenshot 3 (Recommended)**: Subscriptions or Channel page with Shorts hidden and clean dense video rows.
+
+---
+
+## Permissions Justification
+
+| Permission | Type | Justification |
+|------------|------|---------------|
+| `storage` | permissions | Saves the user's chosen layout preferences (videos per row, Shorts per row, hide avatar, full title, font scale, shelf toggles, active pages, and language) and syncs them across the user's signed-in browsers. |
+| `https://www.youtube.com/*` | content_scripts | Applies the user's chosen grid column counts, card styling, and shelf visibility toggles directly to YouTube's Home, Subscriptions, and Channel pages. |
+
+---
+
+## Privacy & Data Use
+
+### Data Collection
+
+**Does the extension collect user data?** No
+
+| Data Type | Collected? | Transmitted Off-Device? | Purpose | Shared with Third Parties? |
+|-----------|-----------|------------------------|---------|---------------------------|
+| Personally identifiable info | No | No | — | No |
+| Health info | No | No | — | No |
+| Financial info | No | No | — | No |
+| Authentication info | No | No | — | No |
+| Personal communications | No | No | — | No |
+| Location | No | No | — | No |
+| Web history | No | No | — | No |
+| User activity | No | No | — | No |
+| Website content | No | No | — | No |
+
+> **Note on browser sync:** RowTuner stores only your extension layout preferences using the browser's built-in sync storage (`chrome.storage.sync`). When browser sync is enabled on your profile, your browser provider (e.g., Google Chrome Sync or Mozilla Sync) syncs those preference values across your own devices. No data is transmitted to the developer or any third-party servers.
+
+### Data Use Certification
+- [x] Data is NOT sold to third parties
+- [x] Data is NOT used for purposes unrelated to the extension's core functionality
+- [x] Data is NOT used for creditworthiness or lending purposes
+
+---
+
+## Privacy Policy
+
+**Privacy Policy URL** [REQUIRED]
+`https://<your-github-username>.github.io/<your-repo>/privacy` *(Host `PRIVACY.md` via GitHub Pages or your website and replace this URL before submitting.)*
+
+---
+
+## Distribution
+
+**Visibility**: Public
+**Regions**: All regions
+
+## Developer Info
+
+**Publisher Name** [REQUIRED]
+`<Your Name or Brand>`
+
+**Contact Email** [REQUIRED]
+`<your-email@example.com>`
+
+**Support URL / Email** [RECOMMENDED]
+`https://github.com/<your-github-username>/<your-repo>/issues`
+
+**Homepage URL** [RECOMMENDED]
+`https://github.com/<your-github-username>/<your-repo>`
+
+---
+
+## Version History
+
+| Version | Date | Changes | Status |
+|---------|------|---------|--------|
+| 1.0.2 | 2026-12-16 | Raised limits to 12 videos and 14 Shorts per row with improved Auto-Adjust thresholds, added inline grid enforcement and 0px adblock ghost-cell collapsing, filtered empty Shorts placeholders for 100% full-width Shorts shelves, and added 2026 camelCase full-title & avatar selectors. | Draft |
+| 1.0.1 | 2026-12-16 | Rebuilt grid engine on native CSS Grid (`grid-auto-flow: dense`), added Shorts-to-videos sync toggle, 8 languages, Ko-fi support link, and full 2026 YouTube Home Shorts shelf (`ytdRichItemRendererHost`) compatibility. | Draft |
+| 1.0.0 | 2026-12-16 | Initial release: customizable videos/Shorts per row, smart responsive scaling, hide channel avatar, full titles, font scale, compact layout, shelf hiding, per-page toggles, EN/PL localization, JSON export/import. | Draft |
+
+---
+
+## Review Notes
+
+### Known Issues / Limitations
+- Only modifies `www.youtube.com` feed grids (Home, Subscriptions, Channel Videos/Shorts/Live). Watch pages (`/watch`), Search (`/results`), and the Shorts player (`/shorts/...`) are intentionally left untouched.
+- Requires no background script, no `tabs` permission, and no remote code.

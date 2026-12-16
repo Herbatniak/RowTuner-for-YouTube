@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RowTuner for YouTube</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="../icons/icon-48.png" alt="" width="26" height="26">
+        <h1 class="brand-title">RowTuner</h1>
+      </div>
+
+      <div class="header-actions">
+        <a id="donateBtn" class="donate-pill" href="https://ko-fi.com/herbaciak" target="_blank" rel="noopener noreferrer" data-i18n-aria="donateAria" data-i18n-title="donateAria">
+          <svg class="donate-heart" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+          </svg>
+          <span data-i18n="donateBtn">Donate</span>
+        </a>
+
+        <label class="switch switch-compact" data-i18n-aria="masterToggleAria">
+          <input type="checkbox" id="enabled" role="switch" checked>
+          <span class="switch-track"></span>
+        </label>
+
+        <button type="button" id="settingsToggleBtn" class="icon-btn" aria-pressed="false" data-i18n-aria="settingsAria" data-i18n-title="settingsAria">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="paused-banner" id="pausedBanner" hidden data-i18n="statusDisabled">
+      RowTuner is paused
+    </div>
+
+    <!-- Main View -->
+    <main class="view" id="mainView">
+      <div id="controlsContainer" class="controls-wrap">
+        <h2 class="section-heading" data-i18n="sectionFeed">Home &amp; Grid</h2>
+        <section class="panel">
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="hideShorts">Hide Shorts</span>
+            <span class="switch">
+              <input type="checkbox" id="hideShorts" role="switch">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="hideAvatar">Hide channel avatar</span>
+            <span class="switch">
+              <input type="checkbox" id="hideAvatar" role="switch">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="showFullTitle">Show full video titles</span>
+            <span class="switch">
+              <input type="checkbox" id="showFullTitle" role="switch">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row toggle-row-multiline">
+            <span class="row-text">
+              <span class="row-label" data-i18n="autoAdjust">Auto-adjust columns</span>
+              <span class="row-hint" data-i18n="autoAdjustHint">Automatically adjust column count on screen resize</span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="autoAdjustColumns" role="switch" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <div class="row slider-row">
+            <div class="slider-top">
+              <label for="videosPerRow" class="row-label" data-i18n="videosPerRow">Videos per row</label>
+              <output for="videosPerRow" id="videosPerRowValue" class="row-value">5</output>
+            </div>
+            <input type="range" id="videosPerRow" class="range-input" min="1" max="12" step="1" value="5">
+          </div>
+
+          <label class="row toggle-row toggle-row-multiline" id="syncShortsRow">
+            <span class="row-text">
+              <span class="row-label" data-i18n="syncShorts">Sync Shorts with videos</span>
+              <span class="row-hint" data-i18n="syncShortsHint">Match Shorts count and edges to the video row</span>
+            </span>
+            <span class="switch">
+              <input type="checkbox" id="syncShortsWithVideos" role="switch" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <div class="row slider-row" id="shortsSliderGroup">
+            <div class="slider-top">
+              <label for="shortsPerRow" class="row-label" data-i18n="shortsPerRow">Shorts per row</label>
+              <output for="shortsPerRow" id="shortsPerRowValue" class="row-value">7</output>
+            </div>
+            <input type="range" id="shortsPerRow" class="range-input" min="2" max="14" step="1" value="7">
+          </div>
+        </section>
+
+        <h2 class="section-heading" data-i18n="sectionAppearance">Card appearance</h2>
+        <section class="panel">
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="compactLayout">Compact spacing</span>
+            <span class="switch">
+              <input type="checkbox" id="compactLayout" role="switch">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <div class="row slider-row">
+            <div class="slider-top">
+              <label for="fontScale" class="row-label" data-i18n="fontScale">Font scale</label>
+              <output for="fontScale" id="fontScaleValue" class="row-value">100%</output>
+            </div>
+            <input type="range" id="fontScale" class="range-input" min="80" max="120" step="5" value="100">
+          </div>
+        </section>
+
+        <h2 class="section-heading" data-i18n="sectionPages">Shelves &amp; pages</h2>
+        <section class="panel">
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="hidePosts">Hide community posts</span>
+            <span class="switch">
+              <input type="checkbox" id="hidePosts" role="switch">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="hidePlayables">Hide Playables</span>
+            <span class="switch">
+              <input type="checkbox" id="hidePlayables" role="switch">
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="pageHome">Home page</span>
+            <span class="switch">
+              <input type="checkbox" id="applyHome" role="switch" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="pageSubscriptions">Subscriptions</span>
+            <span class="switch">
+              <input type="checkbox" id="applySubscriptions" role="switch" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+
+          <label class="row toggle-row">
+            <span class="row-label" data-i18n="pageChannels">Channel pages</span>
+            <span class="switch">
+              <input type="checkbox" id="applyChannel" role="switch" checked>
+              <span class="switch-track"></span>
+            </span>
+          </label>
+        </section>
+      </div>
+    </main>
+
+    <!-- Settings View (toggled via gear icon) -->
+    <section class="view" id="settingsView" hidden>
+      <h2 class="section-heading" data-i18n="languageLabel">Language</h2>
+      <div class="panel panel-select">
+        <select id="languageSelect" class="lang-select" data-i18n-aria="languageLabel">
+          <option value="auto" data-i18n="langAuto">Auto (Browser)</option>
+          <option value="en">English</option>
+          <option value="pl">Polski</option>
+          <option value="es">Español</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="pt_BR">Português (Brasil)</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+      </div>
+
+      <h2 class="section-heading" data-i18n="supportSection">Support</h2>
+      <div class="panel">
+        <a id="settingsDonateBtn" class="row row-action row-link" href="https://ko-fi.com/herbaciak" target="_blank" rel="noopener noreferrer">
+          <svg class="donate-heart" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+          </svg>
+          <span data-i18n="supportRow">Support RowTuner (Ko-fi)</span>
+        </a>
+      </div>
+
+      <h2 class="section-heading" data-i18n="backupSection">Backup &amp; reset</h2>
+      <div class="panel">
+        <button type="button" id="exportBtn" class="row row-action" data-i18n="exportBtn">Export settings (JSON)</button>
+        <button type="button" id="importBtn" class="row row-action" data-i18n="importBtn">Import settings (JSON)</button>
+        <button type="button" id="resetBtn" class="row row-action row-action-danger" data-i18n="resetBtn">Reset to defaults</button>
+      </div>
+
+      <input type="file" id="importFileInput" accept="application/json,.json" hidden>
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+      <div class="version-note">v1.0.2</div>
+    </section>
+  </div>
+
+  <script src="../shared/config.js"></script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/grid-math.js"></script>
+  <script src="../shared/i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

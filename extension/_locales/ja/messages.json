@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "RowTuner for YouTube",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "YouTubeの1行あたりの動画・ショート表示数を調整し、チャンネルアイコン非表示やタイトル全文表示に対応します。",
+    "description": "ストア用の短い説明（最大132文字）"
+  }
+}

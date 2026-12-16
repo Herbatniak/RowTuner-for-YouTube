@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "RowTuner for YouTube",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Ajustez les vidéos et Shorts par ligne sur YouTube, masquez les avatars, affichez les titres complets et épurez le flux.",
+    "description": "Description courte pour le store (max. 132 caractères)"
+  }
+}

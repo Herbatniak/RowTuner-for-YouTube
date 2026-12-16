@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "RowTuner for YouTube",
+    "description": "Extension name"
+  },
+  "extDescription": {
+    "message": "Passe Videos und Shorts pro Reihe auf YouTube an, blende Kanalbilder aus, zeige volle Titel und räume Bereiche auf.",
+    "description": "Kurzbeschreibung für den Store (max. 132 Zeichen)"
+  }
+}

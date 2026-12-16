@@ -1,0 +1,445 @@
+/* ==========================================================================
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.2)
+   Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
+   ========================================================================== */
+
+html[data-rt-active="true"] {
+  --rt-grid-gap: 16px;
+  --rt-row-gap: 28px;
+}
+
+html[data-rt-active="true"][data-rt-compact="true"] {
+  --rt-grid-gap: 10px;
+  --rt-row-gap: 18px;
+}
+
+/* --------------------------------------------------------------------------
+   1. Main Rich Grid (Home, Subscriptions, Channels)
+   Native CSS Grid with grid-auto-flow: dense — 100% full width, zero gaps,
+   zero JS order teleporting, preserving YouTube's native page gutters.
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer {
+  --ytd-rich-grid-items-per-row: var(--rt-videos-per-row, 5) !important;
+  --ytd-rich-grid-slim-items-per-row: var(--rt-shorts-per-row, 8) !important;
+  --ytd-rich-grid-posts-per-row: var(--rt-videos-per-row, 5) !important;
+  --ytd-rich-grid-item-margin: var(--rt-grid-gap, 16px) !important;
+  /* Use numeric 9999px (never 'none'!) because YouTube puts item-max-width inside calc() */
+  --ytd-rich-grid-item-max-width: 9999px !important;
+  --ytd-rich-grid-item-min-width: 0px !important;
+  --ytd-rich-grid-content-max-width: none !important;
+  --ytd-rich-grid-posts-max-width: 9999px !important;
+}
+
+/* Flatten legacy ytd-rich-grid-row wrappers directly into CSS Grid tracks */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-row,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-row > #contents {
+  display: contents !important;
+}
+
+/* Native CSS Grid on #contents — dense backfills rows above shelves with 0 hidden videos */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer #contents.ytd-rich-grid-renderer {
+  display: grid !important;
+  grid-template-columns: repeat(var(--rt-videos-per-row, 5), minmax(0, 1fr)) !important;
+  grid-auto-flow: dense !important;
+  column-gap: var(--rt-grid-gap, 16px) !important;
+  row-gap: var(--rt-row-gap, 28px) !important;
+  align-items: start !important;
+  justify-items: stretch !important;
+  width: calc(100% - var(--ytd-rich-grid-gutter-margin, 16px) * 2) !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+
+/* Channel /shorts tab uses Shorts column count directly in CSS Grid */
+html[data-rt-active="true"][data-rt-channel-shorts="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents,
+html[data-rt-active="true"][data-rt-channel-shorts="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  #contents.ytd-rich-grid-renderer {
+  grid-template-columns: repeat(var(--rt-shorts-per-row, 8), minmax(0, 1fr)) !important;
+}
+
+/* Full-width spanning elements (shelves, infinite scroll loader, skeletons, messages) */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-section-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-continuation-item-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-ghost-grid-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-message-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > #spinner {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Kill YouTube's inner max-width & horizontal margin on rich-section-renderer (eliminates right-side Shorts gap!) */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-section-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) #content.ytd-rich-section-renderer {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Main grid items fill 100% of their CSS Grid track cleanly */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents ytd-rich-item-renderer {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* Always respect native [hidden] and collapse ad-blocked/empty slots ONLY (never real videos) */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents ytd-rich-item-renderer[hidden],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer[data-rt-empty-slot="true"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer:empty) {
+  display: none !important;
+}
+
+/* Force inner video, visible ad (without AdBlock), and Shorts wrappers to fill 100% of their grid cell */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-media,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-media > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) yt-lockup-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) .yt-lockup-view-model-wiz,
+html[data-rt-active="true"] ytd-browse:not([hidden]) .yt-lockup-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-thumbnail,
+html[data-rt-active="true"] ytd-browse:not([hidden]) yt-thumbnail-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-ad-slot-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-in-feed-ad-layout-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-slim-media,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytm-shorts-lockup-view-model,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytm-shorts-lockup-view-model-v2 {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. Shorts Shelves — Legacy [is-shorts], 2026 ytd-rich-shelf-renderer
+      (ytdRichItemRendererHost + ytm-shorts-lockup-view-model-v2),
+      and Modern grid-shelf-view-model (Item / ItemV2 / LockupItem)
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[is-shorts],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[is-shorts] > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) grid-shelf-view-model[data-rt-shorts-grid="true"] {
+  --ytd-rich-grid-slim-items-per-row: var(--rt-shelf-shorts-cols, var(--rt-shorts-per-row, 8)) !important;
+  --ytd-rich-grid-item-margin: var(--rt-grid-gap, 16px) !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-shelf-renderer[is-shorts]
+  #contents,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"]
+  #contents,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model-v2)
+  #contents {
+  display: grid !important;
+  grid-template-columns: repeat(var(--rt-shelf-shorts-cols, var(--rt-shorts-per-row, 8)), minmax(0, 1fr)) !important;
+  column-gap: var(--rt-grid-gap, 16px) !important;
+  row-gap: var(--rt-grid-gap, 16px) !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  overflow: visible !important;
+  clip-path: none !important;
+}
+
+/* Modern grid-shelf-view-model Shorts shelves (single-row & multi-row flattened) */
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-section-renderer[data-rt-shelf="shorts"]
+  .ytGridShelfViewModelGridShelfRow,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  .ytGridShelfViewModelGridShelfRow,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  .yt-grid-shelf-view-model__grid-shelf-row {
+  display: grid !important;
+  grid-template-columns: repeat(var(--rt-shelf-shorts-cols, var(--rt-shorts-per-row, 8)), minmax(0, 1fr)) !important;
+  column-gap: var(--rt-grid-gap, 16px) !important;
+  row-gap: var(--rt-grid-gap, 16px) !important;
+  width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  [data-rt-shorts-container="true"] {
+  display: grid !important;
+  grid-template-columns: repeat(var(--rt-shelf-shorts-cols, var(--rt-shorts-per-row, 8)), minmax(0, 1fr)) !important;
+  column-gap: var(--rt-grid-gap, 16px) !important;
+  row-gap: var(--rt-grid-gap, 16px) !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  [data-rt-shorts-container="true"]
+  > .ytGridShelfViewModelGridShelfRow,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  [data-rt-shorts-container="true"]
+  > .yt-grid-shelf-view-model__grid-shelf-row {
+  display: contents !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  .ytGridShelfViewModelGridShelfItem,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  .ytGridShelfViewModelGridShelfItemV2,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  .ytGridShelfViewModelLockupItem,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  grid-shelf-view-model[data-rt-shorts-grid="true"]
+  .yt-grid-shelf-view-model__grid-shelf-item {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* Reveal/hide Shorts shelf items managed by content.js (beats [hidden] specificity) */
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[is-shorts]
+  ytd-rich-item-renderer[data-rt-shorts-vis="show"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[is-shorts]
+  ytd-rich-item-renderer[hidden][data-rt-shorts-vis="show"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"]
+  ytd-rich-item-renderer[data-rt-shorts-vis="show"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"]
+  ytd-rich-item-renderer[hidden][data-rt-shorts-vis="show"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  grid-shelf-view-model
+  [data-rt-shorts-vis="show"] {
+  display: block !important;
+}
+
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[is-shorts]
+  ytd-rich-item-renderer[data-rt-shorts-vis="hide"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"]
+  ytd-rich-item-renderer[data-rt-shorts-vis="hide"],
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  ytd-rich-grid-renderer
+  > #contents
+  grid-shelf-view-model
+  [data-rt-shorts-vis="hide"] {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Hide Channel Avatar (Profile Icon) — Legacy & Lockup ViewModel
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #avatar-link,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #avatar-container,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) ytd-rich-grid-media yt-img-shadow#avatar,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) ytd-grid-video-renderer #avatar-link,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-lockup-metadata-view-model-wiz__avatar,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-lockup-metadata-view-model__avatar,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) .ytLockupMetadataViewModelAvatar,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-metadata-view-model yt-decorated-avatar-view-model,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-metadata-view-model yt-avatar-shape,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-view-model yt-decorated-avatar-view-model,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-view-model yt-avatar-shape {
+  display: none !important;
+}
+
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #meta,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-lockup-metadata-view-model-wiz__text-container,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-lockup-metadata-view-model__text-container,
+html[data-rt-active="true"][data-rt-hide-avatar="true"] ytd-browse:not([hidden]) .ytLockupMetadataViewModelTextContainer {
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. Show Full Video Title (No Truncation / No Line-Clamp)
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #video-title,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #video-title-link,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) ytd-rich-grid-media yt-formatted-string#video-title,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) #video-title.ytd-rich-grid-media,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) #video-title-link.ytd-rich-grid-media,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) #video-title.ytd-rich-grid-slim-media,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) #video-title.ytd-grid-video-renderer,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) h3.ytd-rich-grid-media,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-view-model h3,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-view-model h3 a,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-view-model h3 span,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-metadata-view-model h3,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-metadata-view-model h3 a,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-metadata-view-model h3 span,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-metadata-view-model a,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) yt-lockup-view-model a.yt-lockup-metadata-view-model__title,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model-wiz__title,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model__title,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .ytLockupMetadataViewModelTitle,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model-wiz__heading-reset,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model__heading-reset,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .ytLockupMetadataViewModelHeadingReset,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model-wiz__title .yt-core-attributed-string,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model__title .yt-core-attributed-string,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .ytLockupMetadataViewModelTitle .yt-core-attributed-string,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) ytm-shorts-lockup-view-model h3,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) ytm-shorts-lockup-view-model-v2 h3,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .shortsLockupViewModelHostMetadataTitle,
+html[data-rt-active="true"][data-rt-full-title="true"] ytd-browse:not([hidden]) .shortsLockupViewModelHostOutsideMetadataTitle {
+  max-height: none !important;
+  -webkit-line-clamp: unset !important;
+  line-clamp: unset !important;
+  overflow: visible !important;
+  display: block !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  word-break: break-word !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. Font Scale (Only applied when user changes scale from 100%)
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) #video-title.ytd-rich-grid-media,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) #video-title.ytd-rich-grid-slim-media,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model-wiz__title,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) .yt-lockup-metadata-view-model__title,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) .ytLockupMetadataViewModelTitle,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) .shortsLockupViewModelHostMetadataTitle,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) .shortsLockupViewModelHostOutsideMetadataTitle {
+  font-size: calc(1.6rem * var(--rt-font-scale, 1)) !important;
+  line-height: 1.32 !important;
+}
+
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #metadata-line,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) ytd-rich-grid-media ytd-channel-name,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-content-metadata-view-model-wiz__metadata-row,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-content-metadata-view-model__metadata-row,
+html[data-rt-active="true"][data-rt-font-scaled="true"] ytd-browse:not([hidden]) .shortsLockupViewModelHostMetadataSubhead {
+  font-size: calc(1.3rem * var(--rt-font-scale, 1)) !important;
+  line-height: 1.35 !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. Compact Layout Spacing
+   -------------------------------------------------------------------------- */
+
+html[data-rt-active="true"][data-rt-compact="true"] ytd-browse:not([hidden]) ytd-rich-grid-media #details,
+html[data-rt-active="true"][data-rt-compact="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-lockup-metadata-view-model-wiz,
+html[data-rt-active="true"][data-rt-compact="true"] ytd-browse:not([hidden]) yt-lockup-view-model .yt-lockup-metadata-view-model {
+  margin-top: 8px !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. Hide Shelves & Sections (Shorts, Community Posts, Playables)
+   -------------------------------------------------------------------------- */
+
+/* Hide Shorts shelves on Home & Subscriptions (keep dedicated Channel /shorts tab usable) */
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) [data-rt-shelf="shorts"],
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) [data-rt-shorts-shelf="true"],
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytd-reel-shelf-renderer),
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model),
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model-v2),
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) ytd-reel-shelf-renderer,
+html[data-rt-active="true"][data-rt-hide-shorts="true"]:not([data-rt-page="channel"]) ytd-browse:not([hidden]) ytd-rich-shelf-renderer[is-shorts] {
+  display: none !important;
+}
+
+/* Hide Community Posts shelves */
+html[data-rt-active="true"][data-rt-hide-posts="true"] ytd-browse:not([hidden]) [data-rt-shelf="posts"],
+html[data-rt-active="true"][data-rt-hide-posts="true"] ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytd-backstage-post-thread-renderer),
+html[data-rt-active="true"][data-rt-hide-posts="true"] ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytd-post-renderer),
+html[data-rt-active="true"][data-rt-hide-posts="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer[is-post] {
+  display: none !important;
+}
+
+/* Hide Playables / Games shelves */
+html[data-rt-active="true"][data-rt-hide-playables="true"] ytd-browse:not([hidden]) [data-rt-shelf="playables"],
+html[data-rt-active="true"][data-rt-hide-playables="true"] ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytd-mini-game-card-view-model),
+html[data-rt-active="true"][data-rt-hide-playables="true"] ytd-browse:not([hidden]) ytd-rich-section-renderer:has(ytd-game-card-view-model),
+html[data-rt-active="true"][data-rt-hide-playables="true"] ytd-browse:not([hidden]) ytd-rich-section-renderer:has(a[href^="/playables"]),
+html[data-rt-active="true"][data-rt-hide-playables="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer[is-game-card],
+html[data-rt-active="true"][data-rt-hide-playables="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer[is-mini-game-card] {
+  display: none !important;
+}

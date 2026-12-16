@@ -1,0 +1,762 @@
+/**
+ * Real Headless Chrome CDP E2E Layout & Popup Test Suite (zero external dependencies)
+ * Uses Node 22 built-in http, fetch, and WebSocket against local Google Chrome.
+ */
+
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const SCRATCH_DIR = process.env.ROWTUNER_SHOT_DIR || path.join(os.tmpdir(), 'rowtuner-e2e-shots');
+const ALL_LOCALES = ['en', 'pl', 'es', 'de', 'fr', 'pt_BR', 'ja', 'ko'];
+const CHROME_CANDIDATES = [
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+];
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+
+function findBrowserExecutable() {
+  for (const p of CHROME_CANDIDATES) {
+    if (fs.existsSync(p)) return p;
+  }
+  throw new Error('Could not find Chrome or Edge executable.');
+}
+
+function startStaticServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      const relPath = urlPath === '/' ? 'tests/e2e-harness.html' : urlPath.replace(/^\/+/, '');
+      const fullPath = path.resolve(ROOT, relPath);
+      if (!fullPath.startsWith(ROOT) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not Found');
+        return;
+      }
+      const ext = path.extname(fullPath);
+      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      fs.createReadStream(fullPath).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
+    });
+  });
+}
+
+async function launchChrome(browserExe, userDataDir) {
+  const proc = spawn(
+    browserExe,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      `--user-data-dir=${userDataDir}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+
+  const port = await new Promise((resolve, reject) => {
+    let stderr = '';
+    const timer = setTimeout(() => reject(new Error(`Chrome startup timeout. stderr: ${stderr}`)), 15000);
+    proc.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+      const match = stderr.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
+      if (match) {
+        clearTimeout(timer);
+        resolve(Number(match[1]));
+      }
+    });
+    proc.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Chrome exited early (${code}). stderr: ${stderr}`));
+    });
+  });
+
+  return { proc, port };
+}
+
+class CDPClient {
+  constructor(wsUrl) {
+    this.wsUrl = wsUrl;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.events = [];
+  }
+
+  async connect() {
+    this.ws = new WebSocket(this.wsUrl);
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', (evt) => {
+      const msg = JSON.parse(evt.data.toString());
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      } else if (msg.method) {
+        this.events.push(msg);
+      }
+    });
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval(expression) {
+    const res = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error(`Eval exception: ${JSON.stringify(res.exceptionDetails)}`);
+    }
+    return res.result?.value;
+  }
+
+  close() {
+    if (this.ws) this.ws.close();
+  }
+}
+
+async function waitFrames(cdp, count = 6) {
+  await cdp.eval(`new Promise(r => {
+    let n = ${count};
+    function step() { if (--n <= 0) r(true); else requestAnimationFrame(step); }
+    requestAnimationFrame(step);
+  })`);
+}
+
+async function measureGridAboveShelf(cdp) {
+  return await cdp.eval(`(() => {
+    const container = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+    const containerRect = container.getBoundingClientRect();
+    const videos = Array.from(document.querySelectorAll('ytd-rich-item-renderer[data-vid]'));
+    const visibleVideos = videos.filter(v => getComputedStyle(v).display !== 'none' && v.getBoundingClientRect().width > 0);
+    const adSlot = document.querySelector('ytd-rich-item-renderer[data-ad-slot="true"]');
+    const adHidden = adSlot ? getComputedStyle(adSlot).display === 'none' : true;
+
+    const shelf = document.querySelector('ytd-rich-section-renderer[data-test-shelf]');
+    const shelfVisible = shelf && getComputedStyle(shelf).display !== 'none';
+    const shelfTop = shelfVisible ? shelf.getBoundingClientRect().top : Infinity;
+
+    // Group videos visually positioned above the visible shelf by row top coordinate
+    const aboveShelf = visibleVideos
+      .map(v => ({ vid: Number(v.dataset.vid), rect: v.getBoundingClientRect(), el: v }))
+      .filter(x => x.rect.bottom <= shelfTop + 4)
+      .sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+
+    const rows = [];
+    for (const item of aboveShelf) {
+      const existing = rows.find(r => Math.abs(r.top - item.rect.top) < 18);
+      if (existing) existing.items.push(item);
+      else rows.push({ top: item.rect.top, items: [item] });
+    }
+
+    const firstRow = rows[0]?.items || [];
+    const firstRowLeftDelta = firstRow.length ? Math.abs(firstRow[0].rect.left - containerRect.left) : 999;
+    const firstRowRightDelta = firstRow.length ? Math.abs(containerRect.right - firstRow[firstRow.length - 1].rect.right) : 999;
+
+    const firstInnerMedia = visibleVideos[0]?.querySelector('ytd-rich-grid-media, yt-lockup-view-model');
+    const firstVideoWidth = visibleVideos[0]?.getBoundingClientRect().width || 0;
+    const firstInnerMediaWidth = firstInnerMedia?.getBoundingClientRect().width || 0;
+
+    // Measure visible Shorts inside the shelf
+    const shortsItems = Array.from(
+      document.querySelectorAll('ytd-rich-shelf-renderer[is-shorts] ytd-rich-item-renderer[is-slim-media], .ytGridShelfViewModelGridShelfItem')
+    ).filter(s => getComputedStyle(s).display !== 'none' && s.getBoundingClientRect().width > 0);
+
+    const shortsRects = shortsItems.map(el => el.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+    const shortsRows = [];
+    for (const r of shortsRects) {
+      const existing = shortsRows.find(sr => Math.abs(sr.top - r.top) < 18);
+      if (existing) existing.items.push(r);
+      else shortsRows.push({ top: r.top, items: [r] });
+    }
+
+    const shelfRect = shelfVisible ? shelf.getBoundingClientRect() : { left: 0, right: 0, width: 0 };
+    const shortsSpanRatio =
+      shortsRows.length === 1 && shelfRect.width > 0
+        ? (shortsRects[shortsRects.length - 1].right - shortsRects[0].left) / shelfRect.width
+        : 0;
+
+    return {
+      totalRealVideos: videos.length,
+      visibleVideoCount: visibleVideos.length,
+      adHidden,
+      shelfVisible,
+      rowsAboveShelf: rows.map(r => r.items.length),
+      orderedVidsAboveShelf: aboveShelf.map(x => x.vid),
+      firstRowLeftDelta,
+      firstRowRightDelta,
+      firstVideoWidth,
+      firstInnerMediaWidth,
+      visibleShortsCount: shortsItems.length,
+      shortsRowCount: shortsRows.length,
+      shortsSpanRatio,
+    };
+  })()`);
+}
+
+async function runTests() {
+  const browserExe = findBrowserExecutable();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rowtuner-e2e-'));
+  const { server, baseUrl } = await startStaticServer();
+  let proc = null;
+  let cdp = null;
+
+  try {
+    const launched = await launchChrome(browserExe, userDataDir);
+    proc = launched.proc;
+    const targets = await (await fetch(`http://127.0.0.1:${launched.port}/json/list`)).json();
+    const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+
+    cdp = new CDPClient(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1600,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+
+    // -----------------------------------------------------------------------
+    // 1. Legacy YouTube Home DOM (ytd-rich-grid-row + legacy Shorts + empty ad)
+    // -----------------------------------------------------------------------
+    await cdp.send('Page.navigate', { url: `${baseUrl}/` });
+    await new Promise((r) => setTimeout(r, 400));
+    await waitFrames(cdp, 8);
+
+    for (const cols of [2, 3, 4, 5, 6, 7, 8]) {
+      await cdp.eval(`window.__rtSetSettings({
+        enabled: true,
+        videosPerRow: ${cols},
+        shortsPerRow: 8,
+        syncShortsWithVideos: false,
+        forceExactColumns: true,
+        applyHome: true,
+        applySubscriptions: true,
+        applyChannel: true,
+        hideAvatar: false,
+        showFullTitle: false,
+        fontScale: 100,
+        compactLayout: false,
+        hideShorts: false,
+        hidePosts: false,
+        hidePlayables: false,
+        language: 'en'
+      })`);
+      await waitFrames(cdp, 8);
+
+      const m = await measureGridAboveShelf(cdp);
+      assert.equal(m.visibleVideoCount, 18, `Legacy cols=${cols}: MUST NEVER hide real videos`);
+      assert.equal(m.adHidden, true, `Legacy cols=${cols}: empty ad-blocked slot must collapse`);
+      assert.ok(m.rowsAboveShelf.length >= 1, `Legacy cols=${cols}: expected at least 1 row above shelf`);
+      for (const rowLen of m.rowsAboveShelf) {
+        assert.equal(rowLen, cols, `Legacy cols=${cols}: incomplete row detected above shelf (${JSON.stringify(m.rowsAboveShelf)})`);
+      }
+      assert.ok(m.firstRowLeftDelta <= 2, `Legacy cols=${cols}: row left edge must align flush (${m.firstRowLeftDelta}px)`);
+      assert.ok(m.firstRowRightDelta <= 3, `Legacy cols=${cols}: row right edge must fill 100% width (${m.firstRowRightDelta}px)`);
+      assert.ok(
+        m.firstInnerMediaWidth >= m.firstVideoWidth * 0.98,
+        `Legacy cols=${cols}: inner media must defeat 360px cap (${m.firstInnerMediaWidth} vs ${m.firstVideoWidth})`
+      );
+      // Verify 100% original video order preserved
+      for (let i = 0; i < m.orderedVidsAboveShelf.length; i++) {
+        assert.equal(m.orderedVidsAboveShelf[i], i, `Legacy cols=${cols}: video order must remain strictly sequential`);
+      }
+      // Legacy Shorts shelf has 6 items, slider = 8 -> caps cleanly to 6 full-width items on 1 row with 0 gap
+      assert.equal(m.visibleShortsCount, 6, `Legacy cols=${cols}: should show all 6 available Shorts without gap`);
+      assert.equal(m.shortsRowCount, 1, `Legacy cols=${cols}: Shorts shelf must stay on 1 clean row`);
+      assert.ok(m.shortsSpanRatio >= 0.98, `Legacy cols=${cols}: Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
+    }
+    console.log('PASS [E2E] Legacy YouTube DOM (cols 2..8): 100% full-width flush rows, 0 hidden videos, 0 ad/Shorts gaps');
+
+    // -----------------------------------------------------------------------
+    // 2. Modern 2026 YouTube Home DOM (yt-lockup-view-model + multi-row grid-shelf-view-model)
+    //    Tests AdBlock ON, AdBlock OFF, Shorts Sync ON/OFF, and dynamic scroll append!
+    // -----------------------------------------------------------------------
+    await cdp.eval(`window.__rtMountScenario('modern')`);
+    await waitFrames(cdp, 8);
+
+    for (const cols of [2, 5, 6, 7, 8]) {
+      await cdp.eval(`window.__rtSetSettings({
+        enabled: true,
+        videosPerRow: ${cols},
+        shortsPerRow: 4,
+        syncShortsWithVideos: true,
+        forceExactColumns: true,
+        applyHome: true,
+        applySubscriptions: true,
+        applyChannel: true,
+        hideAvatar: false,
+        showFullTitle: false,
+        fontScale: 100,
+        compactLayout: false,
+        hideShorts: false,
+        hidePosts: false,
+        hidePlayables: false,
+        language: 'en'
+      })`);
+      await waitFrames(cdp, 8);
+
+      const expectedSyncedShorts = Math.min(10, Math.min(12, Math.max(3, Math.round(cols * 1.5))));
+      const m = await measureGridAboveShelf(cdp);
+      assert.equal(m.visibleVideoCount, 18, `Modern cols=${cols}: MUST NEVER hide real videos`);
+      assert.equal(m.adHidden, true, `Modern cols=${cols}: AdBlock-hidden ad slot must collapse`);
+      for (const rowLen of m.rowsAboveShelf) {
+        assert.equal(rowLen, cols, `Modern cols=${cols}: incomplete row above shelf (${JSON.stringify(m.rowsAboveShelf)})`);
+      }
+      assert.ok(m.firstRowLeftDelta <= 2, `Modern cols=${cols}: row left edge must align flush`);
+      assert.ok(m.firstRowRightDelta <= 3, `Modern cols=${cols}: row right edge must fill 100% width`);
+      assert.ok(
+        m.firstInnerMediaWidth >= m.firstVideoWidth * 0.98,
+        `Modern cols=${cols}: inner lockup must defeat 360px cap`
+      );
+      // Shorts Sync ON: multi-row modern Shorts flattened to 1 full-width synced row
+      assert.equal(m.visibleShortsCount, expectedSyncedShorts, `Modern cols=${cols}: synced Shorts count mismatch`);
+      assert.equal(m.shortsRowCount, 1, `Modern cols=${cols}: multi-row modern Shorts shelf must flatten to 1 row`);
+      assert.ok(m.shortsSpanRatio >= 0.98, `Modern cols=${cols}: synced Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
+    }
+
+    // Verify AdBlock OFF (visible sponsored ad card fits neatly in 1 grid column, 0 broken rows)
+    await cdp.eval(`window.__rtSetAdVisible(true)`);
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 6,
+      shortsPerRow: 8,
+      syncShortsWithVideos: true,
+      forceExactColumns: true,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: false,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'en'
+    })`);
+    await waitFrames(cdp, 8);
+    const adOffCheck = await cdp.eval(`(() => {
+      const adItem = document.querySelector('ytd-rich-item-renderer[data-ad-slot="true"]');
+      const vid0 = document.querySelector('ytd-rich-item-renderer[data-vid="0"]');
+      return {
+        adDisplay: getComputedStyle(adItem).display,
+        adWidth: adItem.getBoundingClientRect().width,
+        vidWidth: vid0.getBoundingClientRect().width,
+      };
+    })()`);
+    assert.notEqual(adOffCheck.adDisplay, 'none', 'AdBlock OFF: visible ad card must stay visible');
+    assert.ok(
+      Math.abs(adOffCheck.adWidth - adOffCheck.vidWidth) <= 2,
+      `AdBlock OFF: ad card width (${adOffCheck.adWidth}) must match video card width (${adOffCheck.vidWidth})`
+    );
+    await cdp.eval(`window.__rtSetAdVisible(false)`);
+
+    // Verify Dynamic Infinite-Scroll Append (no order:0 teleportation to top!)
+    await cdp.eval(`window.__rtAppendVideos(6)`);
+    await waitFrames(cdp, 6);
+    const scrollCheck = await cdp.eval(`(() => {
+      const v0 = document.querySelector('ytd-rich-item-renderer[data-vid="0"]').getBoundingClientRect();
+      const v23 = document.querySelector('ytd-rich-item-renderer[data-vid="23"]').getBoundingClientRect();
+      return { v0Top: v0.top, v23Top: v23.top };
+    })()`);
+    assert.ok(scrollCheck.v23Top > scrollCheck.v0Top, 'Newly appended videos must stay at bottom, never teleport to top');
+
+    // Verify Hide Avatar & Show Full Title on Modern ViewModel cards
+    const beforeCard = await cdp.eval(`(() => {
+      const av = document.querySelector('.yt-lockup-metadata-view-model__avatar');
+      const title = document.querySelector('.yt-lockup-metadata-view-model__title');
+      return { avatarW: av.getBoundingClientRect().width, titleH: title.getBoundingClientRect().height };
+    })()`);
+    assert.ok(beforeCard.avatarW > 20, 'Avatar should be visible before toggling hideAvatar');
+
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 6,
+      shortsPerRow: 8,
+      forceExactColumns: true,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: true,
+      showFullTitle: true,
+      fontScale: 100,
+      compactLayout: true,
+      hideShorts: true,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'en'
+    })`);
+    await waitFrames(cdp, 8);
+
+    const afterCard = await cdp.eval(`(() => {
+      const av = document.querySelector('.yt-lockup-metadata-view-model__avatar');
+      const title = document.querySelector('.yt-lockup-metadata-view-model__title');
+      const shelf = document.querySelector('ytd-rich-section-renderer[data-test-shelf]');
+      return {
+        avatarW: av.getBoundingClientRect().width,
+        titleH: title.getBoundingClientRect().height,
+        shelfDisplay: getComputedStyle(shelf).display,
+      };
+    })()`);
+    assert.equal(afterCard.avatarW, 0, 'hideAvatar must hide modern ViewModel channel avatar');
+    assert.ok(afterCard.titleH > beforeCard.titleH + 15, 'showFullTitle must expand full multi-line title height');
+    assert.equal(afterCard.shelfDisplay, 'none', 'hideShorts must hide modern Shorts shelf');
+
+    // Capture modern 6-column grid screenshot with visible Shorts shelf for visual inspection
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 6,
+      shortsPerRow: 8,
+      forceExactColumns: true,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: true,
+      showFullTitle: true,
+      fontScale: 100,
+      compactLayout: true,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'en'
+    })`);
+    await waitFrames(cdp, 8);
+    fs.mkdirSync(SCRATCH_DIR, { recursive: true });
+    const gridShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-modern-6cols.png'), Buffer.from(gridShot.data, 'base64'));
+    console.log('PASS [E2E] Modern 2026 YouTube DOM: 100% full width, multi-row Shorts flattened, hideAvatar, showFullTitle, hideShorts verified');
+
+    // -----------------------------------------------------------------------
+    // 2b. Channel /shorts Tab E2E verification (14 slim items at 7 per row)
+    // -----------------------------------------------------------------------
+    await cdp.eval(`window.__rtMountScenario('channel-shorts')`);
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 5,
+      shortsPerRow: 7,
+      syncShortsWithVideos: false,
+      forceExactColumns: true,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: false,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: true,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'en'
+    })`);
+    await waitFrames(cdp, 8);
+    const chShorts = await cdp.eval(`(() => {
+      const container = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+      const cRect = container.getBoundingClientRect();
+      const items = Array.from(document.querySelectorAll('ytd-rich-item-renderer[data-channel-short]'));
+      const vis = items.filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0);
+      const rows = [];
+      for (const el of vis) {
+        const r = el.getBoundingClientRect();
+        const existing = rows.find(row => Math.abs(row.top - r.top) < 18);
+        if (existing) existing.items.push(r);
+        else rows.push({ top: r.top, items: [r] });
+      }
+      const firstRow = rows[0]?.items.sort((a, b) => a.left - b.left) || [];
+      const spanRatio = firstRow.length && cRect.width > 0
+        ? (firstRow[firstRow.length - 1].right - firstRow[0].left) / cRect.width
+        : 0;
+      return {
+        visibleCount: vis.length,
+        rowCounts: rows.map(r => r.items.length),
+        spanRatio,
+      };
+    })()`);
+    assert.equal(chShorts.visibleCount, 14, 'Channel /shorts tab must keep all 14 Shorts visible even when hideShorts is ON');
+    assert.deepEqual(chShorts.rowCounts, [7, 7], 'Channel /shorts tab must render 2 exact full rows of 7');
+    assert.ok(chShorts.spanRatio >= 0.98, `Channel /shorts tab must fill >=98% width (got ${chShorts.spanRatio})`);
+    const chShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-channel-shorts.png'), Buffer.from(chShot.data, 'base64'));
+    console.log('PASS [E2E] Channel /shorts tab: 2 full edge-to-edge rows of 7 verified');
+
+    // -----------------------------------------------------------------------
+    // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)
+    //     [Ad(none), V0, V1, Shorts#1(5 .ytdRichItemRendererHost), V2..V4, Ad(none), V5..V6, Shorts#2(5), V7..V13]
+    // -----------------------------------------------------------------------
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1920,
+      height: 1080,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await cdp.eval(`window.__rtMountScenario('real-home-2026')`);
+    for (const cols of [6, 8, 9]) {
+      await cdp.eval(`window.__rtSetSettings({
+        enabled: true,
+        videosPerRow: ${cols},
+        shortsPerRow: 10,
+        syncShortsWithVideos: true,
+        forceExactColumns: false,
+        applyHome: true,
+        applySubscriptions: true,
+        applyChannel: true,
+        hideAvatar: false,
+        showFullTitle: true,
+        fontScale: 100,
+        compactLayout: false,
+        hideShorts: false,
+        hidePosts: false,
+        hidePlayables: false,
+        language: 'pl'
+      })`);
+      await waitFrames(cdp, 10);
+
+      const realHome = await cdp.eval(`(() => {
+        const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+        const cRect = contents.getBoundingClientRect();
+        const shelves = Array.from(contents.querySelectorAll('ytd-rich-section-renderer[data-test-shelf="shorts-real-2026"]'));
+        const s1Rect = shelves[0].getBoundingClientRect();
+        const s2Rect = shelves[1].getBoundingClientRect();
+        const vids = Array.from(contents.querySelectorAll(':scope > ytd-rich-item-renderer[data-vid]'))
+          .map(el => ({ vid: Number(el.dataset.vid), rect: el.getBoundingClientRect() }));
+        const ghost = contents.querySelector('[data-ublock-ghost="true"]');
+        const ghostCollapsed = ghost ? getComputedStyle(ghost).display === 'none' : false;
+
+        const row1 = vids.filter(v => v.rect.bottom <= s1Rect.top + 4).sort((a, b) => a.rect.left - b.rect.left);
+        const row2 = vids.filter(v => v.rect.top >= s1Rect.bottom - 4 && v.rect.bottom <= s2Rect.top + 4).sort((a, b) => a.rect.left - b.rect.left);
+        const afterS2 = vids.filter(v => v.rect.top >= s2Rect.bottom - 4).sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+        const firstAfterS2Row = afterS2.length
+          ? afterS2.filter(v => Math.abs(v.rect.top - afterS2[0].rect.top) < 18)
+          : [];
+
+        const s1Items = Array.from(shelves[0].querySelectorAll('ytd-rich-item-renderer'))
+          .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20)
+          .map(el => el.getBoundingClientRect())
+          .sort((a, b) => a.left - b.left);
+
+        const row1Span = row1.length ? (row1[row1.length - 1].rect.right - row1[0].rect.left) / cRect.width : 0;
+        const row2Span = row2.length ? (row2[row2.length - 1].rect.right - row2[0].rect.left) / cRect.width : 1;
+        const afterS2Span = firstAfterS2Row.length
+          ? (firstAfterS2Row[firstAfterS2Row.length - 1].rect.right - firstAfterS2Row[0].rect.left) / cRect.width
+          : 0;
+        const s1Span = s1Items.length ? (s1Items[s1Items.length - 1].right - s1Items[0].left) / cRect.width : 0;
+        return {
+          ghostCollapsed,
+          row1Count: row1.length,
+          row2Count: row2.length,
+          afterS2RowCount: firstAfterS2Row.length,
+          row1Span,
+          row2Span,
+          afterS2Span,
+          s1ItemCount: s1Items.length,
+          s1Span,
+          s1EdgeDelta: s1Items.length && row1.length
+            ? Math.abs(s1Items[s1Items.length - 1].right - row1[row1.length - 1].rect.right)
+            : 999,
+        };
+      })()`);
+
+      assert.equal(realHome.ghostCollapsed, true, `Real Home cols=${cols}: 0px uBlock ghost lockup must collapse`);
+      assert.equal(realHome.row1Count, cols, `Real Home cols=${cols}: Row 1 must backfill to ${cols} full videos (got ${realHome.row1Count})`);
+      assert.ok(
+        realHome.row2Count === 0 || realHome.row2Count === cols,
+        `Real Home cols=${cols}: Row between shelves must be 0 or ${cols} full videos (never incomplete, got ${realHome.row2Count})`
+      );
+      assert.equal(realHome.afterS2RowCount, cols, `Real Home cols=${cols}: Row below Shorts #2 must be ${cols} full videos (got ${realHome.afterS2RowCount})`);
+      assert.ok(realHome.row1Span >= 0.99, `Real Home cols=${cols}: Row 1 must span >=99% width (got ${realHome.row1Span})`);
+      assert.ok(realHome.row2Span >= 0.99, `Real Home cols=${cols}: Row 2 must span >=99% width (got ${realHome.row2Span})`);
+      assert.ok(realHome.afterS2Span >= 0.99, `Real Home cols=${cols}: Row below Shorts #2 must span >=99% width (got ${realHome.afterS2Span})`);
+      assert.equal(realHome.s1ItemCount, 5, `Real Home cols=${cols}: Shorts #1 must show 5 real Shorts (filtering 2 empty placeholders)`);
+      assert.ok(realHome.s1Span >= 0.99, `Real Home cols=${cols}: Shorts #1 must span >=99% width with 0 right gap (got ${realHome.s1Span})`);
+      assert.ok(realHome.s1EdgeDelta <= 2, `Real Home cols=${cols}: Shorts right edge must align pixel-for-pixel with Row 1 (${realHome.s1EdgeDelta}px)`);
+
+      if (cols === 8) {
+        const realHomeShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-real-home-2026-8cols.png'), Buffer.from(realHomeShot.data, 'base64'));
+      }
+    }
+    console.log('PASS [E2E] Real 2026 YouTube Home regression (cols 6, 8, 9 with Auto-Adjust ON): 100% full rows, 5/5 Shorts aligned, 0px ghost collapsed');
+
+    // Verify Smart Auto-Adjust on narrow 640px viewport
+    await cdp.eval(`window.__rtMountScenario('modern')`);
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 640,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 8,
+      shortsPerRow: 10,
+      forceExactColumns: false,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: false,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'en'
+    })`);
+    await waitFrames(cdp, 8);
+    const narrow = await measureGridAboveShelf(cdp);
+    assert.ok(narrow.firstVideoWidth >= 130, `Auto-adjust must keep cards readable on 640px viewport (got ${narrow.firstVideoWidth}px)`);
+    console.log(`PASS [E2E] Smart Auto-Adjust on 640px viewport: card width = ${Math.round(narrow.firstVideoWidth)}px`);
+
+    // -----------------------------------------------------------------------
+    // 3. Popup UI E2E verification across ALL 8 languages + Donate + Screenshots
+    // -----------------------------------------------------------------------
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 356,
+      height: 590,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    const pageErrors = [];
+    cdp.events = [];
+    await cdp.send('Page.navigate', { url: `${baseUrl}/extension/popup/popup.html` });
+    await new Promise((r) => setTimeout(r, 400));
+    await waitFrames(cdp, 4);
+
+    for (const ev of cdp.events) {
+      if (ev.method === 'Runtime.exceptionThrown') pageErrors.push(ev.params);
+    }
+    assert.equal(pageErrors.length, 0, `Popup threw runtime errors: ${JSON.stringify(pageErrors)}`);
+
+    // Intercept window.open to verify Donate click calls it cleanly without errors
+    await cdp.eval(`(() => {
+      window.__rtOpenedUrls = [];
+      window.open = (url) => { window.__rtOpenedUrls.push(url); return null; };
+    })()`);
+
+    for (const lang of ALL_LOCALES) {
+      const check = await cdp.eval(`(() => {
+        const sel = document.getElementById('languageSelect');
+        sel.value = '${lang}';
+        sel.dispatchEvent(new Event('change'));
+        const bg = getComputedStyle(document.body).backgroundColor;
+        const pct = document.getElementById('videosPerRow').style.getPropertyValue('--pct');
+        const overflowX = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+        const headerRect = document.querySelector('.header').getBoundingClientRect();
+        const brandRect = document.querySelector('.brand').getBoundingClientRect();
+        const donateRect = document.getElementById('donateBtn').getBoundingClientRect();
+        const switchRect = document.querySelector('.header .switch').getBoundingClientRect();
+        const gearRect = document.getElementById('settingsToggleBtn').getBoundingClientRect();
+        const donateHref = document.getElementById('donateBtn').href;
+        const settingsDonateHref = document.getElementById('settingsDonateBtn').href;
+        return {
+          bg,
+          pct,
+          overflowX,
+          headerHeight: headerRect.height,
+          noOverlapBrandDonate: donateRect.left >= brandRect.right - 1,
+          noOverlapDonateSwitch: switchRect.left >= donateRect.right - 1,
+          noOverlapSwitchGear: gearRect.left >= switchRect.right - 1,
+          donateHeight: donateRect.height,
+          donateHref,
+          settingsDonateHref,
+        };
+      })()`);
+
+      assert.equal(check.bg, 'rgb(0, 0, 0)', `${lang}: Popup must be pitch-black dark by default`);
+      assert.ok(check.pct.endsWith('%'), `${lang}: Filled blue slider must set --pct CSS variable`);
+      assert.equal(check.overflowX, false, `${lang}: Popup must have zero horizontal overflow`);
+      assert.ok(check.headerHeight <= 58, `${lang}: Header wrapped/too tall (${check.headerHeight}px)`);
+      assert.ok(check.donateHeight <= 32, `${lang}: Donate pill wrapped (${check.donateHeight}px)`);
+      assert.equal(check.noOverlapBrandDonate, true, `${lang}: Brand overlaps Donate button`);
+      assert.equal(check.noOverlapDonateSwitch, true, `${lang}: Donate button overlaps master switch`);
+      assert.equal(check.noOverlapSwitchGear, true, `${lang}: Master switch overlaps gear button`);
+      assert.ok(check.donateHref.startsWith('https://'), `${lang}: Donate href must be https://`);
+      assert.equal(check.donateHref, check.settingsDonateHref, `${lang}: Settings Donate href must match header Donate href`);
+
+      if (['en', 'pl', 'de', 'ja'].includes(lang)) {
+        await waitFrames(cdp, 2);
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        fs.writeFileSync(path.join(SCRATCH_DIR, `popup-${lang}.png`), Buffer.from(shot.data, 'base64'));
+      }
+    }
+
+    // Verify Donate click + Settings view + screenshot
+    const settingsCheck = await cdp.eval(`(() => {
+      document.getElementById('donateBtn').click();
+      document.getElementById('settingsToggleBtn').click();
+      const settingsVisible = !document.getElementById('settingsView').hidden;
+      const mainHidden = document.getElementById('mainView').hidden;
+      document.getElementById('settingsDonateBtn').click();
+      return {
+        settingsVisible,
+        mainHidden,
+        openedUrls: window.__rtOpenedUrls,
+      };
+    })()`);
+    assert.equal(settingsCheck.settingsVisible, true, 'Gear button must open settings view');
+    assert.equal(settingsCheck.mainHidden, true, 'Gear button must hide main view');
+    assert.equal(settingsCheck.openedUrls.length, 2, 'Both Donate buttons must trigger external URL open');
+    assert.equal(settingsCheck.openedUrls[0], 'https://ko-fi.com/herbaciak', 'Donate URL must match user Ko-fi');
+    assert.equal(settingsCheck.openedUrls[1], 'https://ko-fi.com/herbaciak', 'Settings Donate URL must match user Ko-fi');
+
+    await waitFrames(cdp, 2);
+    const settingsShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(SCRATCH_DIR, 'popup-settings.png'), Buffer.from(settingsShot.data, 'base64'));
+
+    console.log('PASS [E2E] Popup UI (all 8 languages): dark default, Donate buttons, 1-line header, zero overflow, screenshots saved');
+
+    console.log('\nALL HEADLESS CHROME E2E TESTS PASSED.');
+  } finally {
+    if (cdp) cdp.close();
+    if (proc) {
+      proc.kill();
+      await new Promise((r) => {
+        proc.once('exit', r);
+        setTimeout(r, 1000);
+      });
+    }
+    server.close();
+    try {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
+    } catch {
+      // Ignore transient Windows temp profile lock
+    }
+  }
+}
+
+runTests().catch((err) => {
+  console.error('E2E FAILED:', err);
+  process.exit(1);
+});
