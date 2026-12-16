@@ -74,6 +74,8 @@ test('detectYouTubePage classifies routes accurately', () => {
   assert.equal(GridMath.detectYouTubePage('/channel/UC12345/videos'), 'channel');
   assert.equal(GridMath.detectYouTubePage('/c/SomeCreator'), 'channel');
   assert.equal(GridMath.detectYouTubePage('/user/OldUser'), 'channel');
+  assert.equal(GridMath.detectYouTubePage('/podcasts'), 'channel');
+  assert.equal(GridMath.detectYouTubePage('/podcasts/popular'), 'channel');
   assert.equal(GridMath.detectYouTubePage('/watch'), 'other');
   assert.equal(GridMath.detectYouTubePage('/results'), 'other');
   assert.equal(GridMath.detectYouTubePage('/shorts/abc123'), 'other');

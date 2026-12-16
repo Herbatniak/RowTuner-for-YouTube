@@ -370,7 +370,7 @@
         return section;
       }
 
-      function makeSubscriptionsVideoShelf(testName, totalCount, visibleInitially) {
+      function makeSubscriptionsVideoShelf(testName, totalCount, visibleInitially, extraOnExpand = 0) {
         const section = document.createElement('ytd-rich-section-renderer');
         section.dataset.testVideoShelf = testName;
         const secContent = document.createElement('div');
@@ -383,14 +383,39 @@
         const sc = document.createElement('div');
         sc.id = 'contents';
         sc.className = 'style-scope ytd-rich-shelf-renderer';
-        for (let i = 0; i < totalCount; i++) {
-          const v = makeModernVideo(1000 + i);
+        const appendVid = (idx, isHidden) => {
+          const v = makeModernVideo(1000 + idx);
           delete v.dataset.vid;
-          v.dataset.shelfVid = `${testName}-${i}`;
-          if (i >= visibleInitially) v.setAttribute('hidden', '');
+          v.dataset.shelfVid = `${testName}-${idx}`;
+          if (isHidden) v.setAttribute('hidden', '');
           sc.appendChild(v);
+        };
+        for (let i = 0; i < totalCount; i++) {
+          appendVid(i, i >= visibleInitially);
         }
         dism.appendChild(sc);
+        if (extraOnExpand > 0) {
+          const footerWrap = document.createElement('div');
+          footerWrap.className = 'yt-shelf-expand-footer';
+          footerWrap.style.cssText = 'display:flex;justify-content:center;padding:8px 0;';
+          const shape = document.createElement('yt-button-shape');
+          const moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.style.cssText = 'min-width:140px;height:36px;border-radius:18px;';
+          moreBtn.textContent = 'Pokaż więcej';
+          let expandedOnce = false;
+          moreBtn.addEventListener('click', () => {
+            if (expandedOnce) return;
+            expandedOnce = true;
+            for (let e = 0; e < extraOnExpand; e++) {
+              appendVid(totalCount + e, false);
+            }
+            moreBtn.textContent = 'Pokaż mniej';
+          });
+          shape.appendChild(moreBtn);
+          footerWrap.appendChild(shape);
+          dism.appendChild(footerWrap);
+        }
         shelf.appendChild(dism);
         secContent.appendChild(shelf);
         section.appendChild(secContent);
@@ -467,6 +492,9 @@
           contents.appendChild(makeModernVideo(v++));
           contents.appendChild(makeRealHome2026ShortsShelf(5, 2));
           for (let i = 0; i < 16; i++) contents.appendChild(makeModernVideo(v++));
+        } else if (kind === 'music-live-podcasts-2026') {
+          history.replaceState({}, '', '/podcasts');
+          contents.appendChild(makeSubscriptionsVideoShelf('podcasts-recommended', 3, 3, 7));
         } else if (kind === 'subscriptions-2026') {
           history.replaceState({}, '', '/feed/subscriptions');
           // Subscriptions page: "Najtrafniejsze" (Most relevant) non-Shorts video shelf (6 videos, 3 hidden),

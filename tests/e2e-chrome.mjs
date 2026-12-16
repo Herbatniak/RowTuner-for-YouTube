@@ -631,6 +631,65 @@ async function runTests() {
     console.log(`PASS [E2E] Subscriptions "Najtrafniejsze" + auto-expanded 12-Short scrollable strip (${Math.round(subsCheck.subsShortMaxW)}x${Math.round(subsCheck.subsShortMaxH)}px, scrollLeft=${Math.round(scrolledLeft)}) verified`);
 
     // -----------------------------------------------------------------------
+    // 2e. Podcasts / Live / Music Video Shelf Auto-Expand & Horizontal Scroll
+    // -----------------------------------------------------------------------
+    await cdp.eval(`window.__rtMountScenario('music-live-podcasts-2026')`);
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 6,
+      shortsPerRow: 9,
+      syncShortsWithVideos: true,
+      forceExactColumns: false,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: true,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'pl'
+    })`);
+    await waitFrames(cdp, 12);
+    await new Promise((r) => setTimeout(r, 300));
+    await waitFrames(cdp, 6);
+
+    const podCheck = await cdp.eval(`(() => {
+      const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+      const cRect = contents.getBoundingClientRect();
+      const shelf = contents.querySelector('[data-test-video-shelf="podcasts-recommended"]');
+      const grid = shelf.querySelector('[data-rt-inline-shelf-grid="true"]');
+      const items = Array.from(shelf.querySelectorAll('ytd-rich-item-renderer'))
+        .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20)
+        .map(el => el.getBoundingClientRect())
+        .sort((a, b) => a.left - b.left);
+      const inView = items.filter(r => r.right <= cRect.right + 4);
+      const span = inView.length ? (inView[inView.length - 1].right - inView[0].left) / cRect.width : 0;
+      const footer = shelf.querySelector('.yt-shelf-expand-footer');
+      return {
+        active: document.documentElement.getAttribute('data-rt-active'),
+        totalCount: items.length,
+        inViewCount: inView.length,
+        span,
+        scrollable: grid ? grid.scrollWidth > grid.clientWidth + 2 : false,
+        footerHidden: footer ? getComputedStyle(footer).display === 'none' : false,
+      };
+    })()`);
+    assert.equal(podCheck.active, 'true', 'RowTuner must activate on /podcasts');
+    assert.equal(podCheck.totalCount, 10, `Podcasts shelf must auto-expand 3+7=10 videos (got ${podCheck.totalCount})`);
+    assert.equal(podCheck.inViewCount, 6, `Podcasts shelf must show 6 videos across 100% width (got ${podCheck.inViewCount})`);
+    assert.ok(podCheck.span >= 0.99, `Podcasts shelf must span >=99% width (got ${podCheck.span})`);
+    assert.equal(podCheck.scrollable, true, 'Podcasts shelf must be horizontally scrollable');
+    assert.equal(podCheck.footerHidden, true, 'Podcasts bottom "Pokaż mniej" bar must be hidden');
+    await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] .rt-scroll-next').click()`);
+    await new Promise((r) => setTimeout(r, 350));
+    const podScrollLeft = await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] [data-rt-inline-shelf-grid="true"]').scrollLeft`);
+    assert.ok(podScrollLeft > 100, `Clicking .rt-scroll-next on Podcasts must scroll horizontally (got ${podScrollLeft})`);
+    console.log(`PASS [E2E] Podcasts/Live/Music shelf: auto-expanded 3->10, 6/6 full-width scrollable strip (scrollLeft=${Math.round(podScrollLeft)}) verified`);
+
+    // -----------------------------------------------------------------------
     // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)
     //     [Ad(none), V0, V1, Shorts#1(5 .ytdRichItemRendererHost), V2..V4, Ad(none), V5..V6, Shorts#2(5), V7..V13]
     // -----------------------------------------------------------------------

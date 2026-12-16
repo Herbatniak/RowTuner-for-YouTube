@@ -13,7 +13,9 @@
       path.startsWith('/@') ||
       path.startsWith('/channel/') ||
       path.startsWith('/c/') ||
-      path.startsWith('/user/')
+      path.startsWith('/user/') ||
+      path === '/podcasts' ||
+      path.startsWith('/podcasts/')
     ) {
       return 'channel';
     }
