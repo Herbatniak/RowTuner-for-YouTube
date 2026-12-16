@@ -136,6 +136,7 @@ Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.0.4 | 2026-12-16 | Merged nearby/adjacent YouTube Shorts shelves on Home and Subscriptions into a single compact, full-width Shorts row (cutting Shorts height by over 50% and eliminating duplicate stacked Shorts shelves), with full automatic restoration when disabled. | Draft |
 | 1.0.3 | 2026-12-16 | Fixed Subscriptions "Most relevant" and other non-Shorts video shelves blowing up to full-screen width by scoping item rules and applying uniform CSS Grid columns; simplified popup by unifying Shorts scaling with Videos per row. | Draft |
 | 1.0.2 | 2026-12-16 | Raised limits to 12 videos and 14 Shorts per row with improved Auto-Adjust thresholds, added inline grid enforcement and 0px adblock ghost-cell collapsing, filtered empty Shorts placeholders for 100% full-width Shorts shelves, and added 2026 camelCase full-title & avatar selectors. | Draft |
 | 1.0.1 | 2026-12-16 | Rebuilt grid engine on native CSS Grid (`grid-auto-flow: dense`), added Shorts-to-videos sync toggle, 8 languages, Ko-fi support link, and full 2026 YouTube Home Shorts shelf (`ytdRichItemRendererHost`) compatibility. | Draft |

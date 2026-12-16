@@ -19,6 +19,8 @@
   let lastAutoLoadTs = 0;
   let adRecheckTimerA = null;
   let adRecheckTimerB = null;
+  let isMutatingDom = false;
+  const mergedItemOrigins = new Map();
 
   const HTML_ATTRS = [
     'data-rt-active',
@@ -142,6 +144,22 @@
   }
 
   function clearGridAnnotations() {
+    isMutatingDom = true;
+    try {
+      for (const [item, origParent] of mergedItemOrigins.entries()) {
+        if (origParent && origParent.isConnected && item.isConnected) {
+          origParent.appendChild(item);
+        }
+        item.removeAttribute('data-rt-merged-short');
+      }
+      mergedItemOrigins.clear();
+      document.querySelectorAll('[data-rt-merged-empty]').forEach((el) => {
+        el.removeAttribute('data-rt-merged-empty');
+      });
+    } finally {
+      isMutatingDom = false;
+    }
+
     document.querySelectorAll('[data-rt-inline-grid]').forEach((el) => {
       el.removeAttribute('data-rt-inline-grid');
       el.style.removeProperty('display');
@@ -500,7 +518,90 @@
 
   const VIDEO_CARD_SELECTOR = 'yt-lockup-view-model, ytd-rich-grid-media, a[href*="/watch"]';
 
-  async function syncShelvesAndShorts(active, effectiveVideos, effectiveShorts, gen) {
+  function countVideoItemsBetweenSections(sectionA, sectionB) {
+    if (!sectionA || !sectionB || sectionA === sectionB) return Infinity;
+    if (sectionA.parentElement !== sectionB.parentElement) return Infinity;
+    let count = 0;
+    let cur = sectionA.nextElementSibling;
+    while (cur && cur !== sectionB) {
+      if (cur.tagName === 'YTD-RICH-ITEM-RENDERER') {
+        if (!cur.hasAttribute('hidden') && cur.getAttribute('data-rt-empty-slot') !== 'true') {
+          count += 1;
+        }
+      } else if (cur.tagName === 'YTD-RICH-GRID-ROW') {
+        const inner = cur.querySelector(':scope > #contents') || cur;
+        for (const child of inner.children) {
+          if (
+            child.tagName === 'YTD-RICH-ITEM-RENDERER' &&
+            !child.hasAttribute('hidden') &&
+            child.getAttribute('data-rt-empty-slot') !== 'true'
+          ) {
+            count += 1;
+          }
+        }
+      }
+      cur = cur.nextElementSibling;
+    }
+    return cur === sectionB ? count : Infinity;
+  }
+
+  function mergeNearbyShortsShelves(shelves, getGridEl, getPopulatedItems, effectiveShorts, pageType) {
+    if (pageType !== 'home' && pageType !== 'subscriptions') return;
+    if (shelves.length < 2) return;
+
+    for (let i = 0; i < shelves.length; i += 1) {
+      const targetShelf = shelves[i];
+      const targetSection = targetShelf.closest('ytd-rich-section-renderer');
+      if (!targetSection || targetSection.getAttribute('data-rt-merged-empty') === 'true') continue;
+      if (targetShelf.getAttribute('data-rt-merged-empty') === 'true') continue;
+
+      const targetGrid = getGridEl(targetShelf);
+      if (!targetGrid) continue;
+
+      let currentCount = getPopulatedItems(targetShelf).length;
+
+      for (let j = i + 1; j < shelves.length; j += 1) {
+        const donorShelf = shelves[j];
+        const donorSection = donorShelf.closest('ytd-rich-section-renderer');
+        if (!donorSection || donorSection.getAttribute('data-rt-merged-empty') === 'true') continue;
+        if (donorShelf.getAttribute('data-rt-merged-empty') === 'true') continue;
+
+        const donorGrid = getGridEl(donorShelf);
+        const donorItems = getPopulatedItems(donorShelf);
+        if (!donorGrid || donorItems.length === 0) continue;
+
+        const itemsBetween = countVideoItemsBetweenSections(targetSection, donorSection);
+        const s1Rect = targetSection.getBoundingClientRect();
+        const s2Rect = donorSection.getBoundingClientRect();
+        const visuallyAdjacent =
+          s1Rect.height > 0 && s2Rect.height > 0 && Math.abs(s2Rect.top - s1Rect.bottom) <= 60;
+
+        if ((currentCount < effectiveShorts && itemsBetween <= 12) || visuallyAdjacent) {
+          isMutatingDom = true;
+          try {
+            for (const item of donorItems) {
+              if (!mergedItemOrigins.has(item)) {
+                mergedItemOrigins.set(item, item.parentElement);
+              }
+              item.setAttribute('data-rt-merged-short', 'true');
+              targetGrid.appendChild(item);
+            }
+            donorSection.setAttribute('data-rt-merged-empty', 'true');
+            donorShelf.setAttribute('data-rt-merged-empty', 'true');
+          } finally {
+            isMutatingDom = false;
+          }
+          currentCount += donorItems.length;
+        }
+
+        if (currentCount >= effectiveShorts && !visuallyAdjacent) {
+          break;
+        }
+      }
+    }
+  }
+
+  async function syncShelvesAndShorts(active, pageType, effectiveVideos, effectiveShorts, gen) {
     if (!document.body) return;
 
     if (!active) {
@@ -527,15 +628,25 @@
 
     // Manage ALL ytd-rich-shelf-renderer Shorts shelves (including 2026 shelves without [is-shorts] / [is-slim-media])
     const allRichShelves = Array.from(browse.querySelectorAll('ytd-rich-shelf-renderer'));
-    const richShortsSet = new Set(
-      allRichShelves.filter(
-        (el) =>
-          el.hasAttribute('is-shorts') ||
-          Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-rich-grid-slim-media'))
-      )
+    const richShortsList = allRichShelves.filter(
+      (el) =>
+        el.hasAttribute('is-shorts') ||
+        el.getAttribute('data-rt-merged-empty') === 'true' ||
+        Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-rich-grid-slim-media'))
     );
-    for (const shelf of richShortsSet) {
+    const richShortsSet = new Set(richShortsList);
+
+    mergeNearbyShortsShelves(
+      richShortsList,
+      (shelf) => shelf.querySelector('#contents'),
+      (shelf) => Array.from(shelf.querySelectorAll('ytd-rich-item-renderer')).filter(isPopulatedShortItem),
+      effectiveShorts,
+      pageType
+    );
+
+    for (const shelf of richShortsList) {
       if (gen !== syncGeneration) return;
+      if (shelf.getAttribute('data-rt-merged-empty') === 'true') continue;
       shelf.setAttribute('data-rt-shorts-shelf', 'true');
       const expanded = isShelfExpanded(shelf);
       const rawItems = Array.from(shelf.querySelectorAll('ytd-rich-item-renderer'));
@@ -545,13 +656,14 @@
 
     // Manage modern grid-shelf-view-model Shorts shelves (Item, ItemV2, LockupItem, single-row & multi-row)
     const allModernShelves = Array.from(browse.querySelectorAll('grid-shelf-view-model'));
-    const modernShortsSet = new Set(
-      allModernShelves.filter((el) => Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2')))
+    const modernShortsList = allModernShelves.filter(
+      (el) =>
+        el.getAttribute('data-rt-merged-empty') === 'true' ||
+        Boolean(el.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2'))
     );
-    for (const shelf of modernShortsSet) {
-      if (gen !== syncGeneration) return;
-      shelf.setAttribute('data-rt-shorts-grid', 'true');
-      const expanded = isShelfExpanded(shelf);
+    const modernShortsSet = new Set(modernShortsList);
+
+    const getModernGridAndItems = (shelf) => {
       const rows = Array.from(
         shelf.querySelectorAll('.ytGridShelfViewModelGridShelfRow, .yt-grid-shelf-view-model__grid-shelf-row')
       );
@@ -575,6 +687,23 @@
           )
         );
       }
+      return { gridEl, rawItems };
+    };
+
+    mergeNearbyShortsShelves(
+      modernShortsList,
+      (shelf) => getModernGridAndItems(shelf).gridEl,
+      (shelf) => getModernGridAndItems(shelf).rawItems.filter(isPopulatedShortItem),
+      effectiveShorts,
+      pageType
+    );
+
+    for (const shelf of modernShortsList) {
+      if (gen !== syncGeneration) return;
+      if (shelf.getAttribute('data-rt-merged-empty') === 'true') continue;
+      shelf.setAttribute('data-rt-shorts-grid', 'true');
+      const expanded = isShelfExpanded(shelf);
+      const { gridEl, rawItems } = getModernGridAndItems(shelf);
       await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveShorts, expanded, gen);
     }
 
@@ -742,7 +871,7 @@
     if (active && container) {
       applyInlineGrid(container, isChannelShorts ? effectiveShorts : effectiveVideos);
     }
-    await syncShelvesAndShorts(active, effectiveVideos, effectiveShorts, gen);
+    await syncShelvesAndShorts(active, pageType, effectiveVideos, effectiveShorts, gen);
     if (active && container) {
       await syncEmptyAdSlotsAndPagination(container, pageType, effectiveVideos, gen);
     }
@@ -767,6 +896,7 @@
     if (!document.body || mutationObserver) return;
 
     mutationObserver = new MutationObserver((mutations) => {
+      if (isMutatingDom) return;
       if (location.pathname !== lastPathname) {
         scheduleSync(true);
         return;

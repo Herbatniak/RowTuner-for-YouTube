@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.3)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.4)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -308,7 +308,8 @@ html[data-rt-active="true"]
   ytd-rich-grid-renderer
   > #contents
   grid-shelf-view-model
-  [data-rt-shorts-vis="hide"] {
+  [data-rt-shorts-vis="hide"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-merged-empty="true"] {
   display: none !important;
 }
 

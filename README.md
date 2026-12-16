@@ -51,11 +51,11 @@ node --test tests/rowtuner.test.mjs
 ```
 
 Wygenerowane paczki gotowe do wgrania w panelu dewelopera znajdziesz w folderze `dist/`:
-- `dist/rowtuner-for-youtube-v1.0.3-chrome.zip` — do **Chrome Web Store** (oraz Edge Add-ons)
-- `dist/rowtuner-for-youtube-v1.0.3-firefox.zip` — do **Firefox Add-ons (AMO)**
+- `dist/rowtuner-for-youtube-v1.0.4-chrome.zip` — do **Chrome Web Store** (oraz Edge Add-ons)
+- `dist/rowtuner-for-youtube-v1.0.4-firefox.zip` — do **Firefox Add-ons (AMO)**
 
 ### Publikacja w Chrome Web Store
 Wszystkie gotowe teksty opisowe, uzasadnienia uprawnień, tabela prywatności i lista kontrolna znajdują się w pliku [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md), a gotowa polityka prywatności w [PRIVACY.md](PRIVACY.md). Przed wysłaniem do sklepu:
 1. Zastąp dane kontaktowe (`<your-email@example.com>`) i opublikuj `PRIVACY.md` (np. na GitHub Pages).
 2. Zrób 1–3 zrzuty ekranu `1280×800` działającej wtyczki na YouTube.
-3. Wgraj `dist/rowtuner-for-youtube-v1.0.3-chrome.zip` w [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
+3. Wgraj `dist/rowtuner-for-youtube-v1.0.4-chrome.zip` w [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).

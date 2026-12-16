@@ -618,17 +618,16 @@ async function runTests() {
         const cRect = contents.getBoundingClientRect();
         const shelves = Array.from(contents.querySelectorAll('ytd-rich-section-renderer[data-test-shelf="shorts-real-2026"]'));
         const s1Rect = shelves[0].getBoundingClientRect();
-        const s2Rect = shelves[1].getBoundingClientRect();
+        const s2Display = getComputedStyle(shelves[1]).display;
         const vids = Array.from(contents.querySelectorAll(':scope > ytd-rich-item-renderer[data-vid]'))
           .map(el => ({ vid: Number(el.dataset.vid), rect: el.getBoundingClientRect() }));
         const ghost = contents.querySelector('[data-ublock-ghost="true"]');
         const ghostCollapsed = ghost ? getComputedStyle(ghost).display === 'none' : false;
 
         const row1 = vids.filter(v => v.rect.bottom <= s1Rect.top + 4).sort((a, b) => a.rect.left - b.rect.left);
-        const row2 = vids.filter(v => v.rect.top >= s1Rect.bottom - 4 && v.rect.bottom <= s2Rect.top + 4).sort((a, b) => a.rect.left - b.rect.left);
-        const afterS2 = vids.filter(v => v.rect.top >= s2Rect.bottom - 4).sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
-        const firstAfterS2Row = afterS2.length
-          ? afterS2.filter(v => Math.abs(v.rect.top - afterS2[0].rect.top) < 18)
+        const belowS1 = vids.filter(v => v.rect.top >= s1Rect.bottom - 4).sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
+        const firstBelowRow = belowS1.length
+          ? belowS1.filter(v => Math.abs(v.rect.top - belowS1[0].rect.top) < 18)
           : [];
 
         const s1Items = Array.from(shelves[0].querySelectorAll('ytd-rich-item-renderer'))
@@ -637,47 +636,62 @@ async function runTests() {
           .sort((a, b) => a.left - b.left);
 
         const row1Span = row1.length ? (row1[row1.length - 1].rect.right - row1[0].rect.left) / cRect.width : 0;
-        const row2Span = row2.length ? (row2[row2.length - 1].rect.right - row2[0].rect.left) / cRect.width : 1;
-        const afterS2Span = firstAfterS2Row.length
-          ? (firstAfterS2Row[firstAfterS2Row.length - 1].rect.right - firstAfterS2Row[0].rect.left) / cRect.width
+        const belowSpan = firstBelowRow.length
+          ? (firstBelowRow[firstBelowRow.length - 1].rect.right - firstBelowRow[0].rect.left) / cRect.width
           : 0;
         const s1Span = s1Items.length ? (s1Items[s1Items.length - 1].right - s1Items[0].left) / cRect.width : 0;
+        const s1MaxHeight = Math.max(0, ...s1Items.map(r => r.height));
         return {
           ghostCollapsed,
+          s2Display,
           row1Count: row1.length,
-          row2Count: row2.length,
-          afterS2RowCount: firstAfterS2Row.length,
+          belowRowCount: firstBelowRow.length,
           row1Span,
-          row2Span,
-          afterS2Span,
+          belowSpan,
           s1ItemCount: s1Items.length,
           s1Span,
+          s1MaxHeight,
           s1EdgeDelta: s1Items.length && row1.length
             ? Math.abs(s1Items[s1Items.length - 1].right - row1[row1.length - 1].rect.right)
             : 999,
         };
       })()`);
 
+      const expectedShorts = Math.min(10, Math.round(cols * 1.5));
       assert.equal(realHome.ghostCollapsed, true, `Real Home cols=${cols}: 0px uBlock ghost lockup must collapse`);
+      assert.equal(realHome.s2Display, 'none', `Real Home cols=${cols}: duplicate Shorts #2 shelf must be merged and hidden`);
       assert.equal(realHome.row1Count, cols, `Real Home cols=${cols}: Row 1 must backfill to ${cols} full videos (got ${realHome.row1Count})`);
-      assert.ok(
-        realHome.row2Count === 0 || realHome.row2Count === cols,
-        `Real Home cols=${cols}: Row between shelves must be 0 or ${cols} full videos (never incomplete, got ${realHome.row2Count})`
-      );
-      assert.equal(realHome.afterS2RowCount, cols, `Real Home cols=${cols}: Row below Shorts #2 must be ${cols} full videos (got ${realHome.afterS2RowCount})`);
+      assert.equal(realHome.belowRowCount, cols, `Real Home cols=${cols}: Row below Shorts must be ${cols} full videos (got ${realHome.belowRowCount})`);
       assert.ok(realHome.row1Span >= 0.99, `Real Home cols=${cols}: Row 1 must span >=99% width (got ${realHome.row1Span})`);
-      assert.ok(realHome.row2Span >= 0.99, `Real Home cols=${cols}: Row 2 must span >=99% width (got ${realHome.row2Span})`);
-      assert.ok(realHome.afterS2Span >= 0.99, `Real Home cols=${cols}: Row below Shorts #2 must span >=99% width (got ${realHome.afterS2Span})`);
-      assert.equal(realHome.s1ItemCount, 5, `Real Home cols=${cols}: Shorts #1 must show 5 real Shorts (filtering 2 empty placeholders)`);
+      assert.ok(realHome.belowSpan >= 0.99, `Real Home cols=${cols}: Row below Shorts must span >=99% width (got ${realHome.belowSpan})`);
+      assert.equal(realHome.s1ItemCount, expectedShorts, `Real Home cols=${cols}: merged Shorts shelf must show ${expectedShorts} compact Shorts (got ${realHome.s1ItemCount})`);
       assert.ok(realHome.s1Span >= 0.99, `Real Home cols=${cols}: Shorts #1 must span >=99% width with 0 right gap (got ${realHome.s1Span})`);
       assert.ok(realHome.s1EdgeDelta <= 2, `Real Home cols=${cols}: Shorts right edge must align pixel-for-pixel with Row 1 (${realHome.s1EdgeDelta}px)`);
+      if (expectedShorts >= 10) {
+        assert.ok(realHome.s1MaxHeight < 360, `Real Home cols=${cols}: 10-Short merged row must be compact (<360px tall, got ${Math.round(realHome.s1MaxHeight)}px)`);
+      }
 
       if (cols === 8) {
         const realHomeShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
         fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-real-home-2026-8cols.png'), Buffer.from(realHomeShot.data, 'base64'));
       }
     }
-    console.log('PASS [E2E] Real 2026 YouTube Home regression (cols 6, 8, 9 with Auto-Adjust ON): 100% full rows, 5/5 Shorts aligned, 0px ghost collapsed');
+
+    // Verify clean restoration of merged Shorts when RowTuner is disabled
+    await cdp.eval(`window.__rtSetSettings({ enabled: false })`);
+    await waitFrames(cdp, 6);
+    const restoreCheck = await cdp.eval(`(() => {
+      const shelves = Array.from(document.querySelectorAll('ytd-rich-section-renderer[data-test-shelf="shorts-real-2026"]'));
+      return {
+        s2Display: getComputedStyle(shelves[1]).display,
+        s2RealCount: shelves[1].querySelectorAll('a[href*="/shorts/"]').length,
+        s1RealCount: shelves[0].querySelectorAll('a[href*="/shorts/"]').length,
+      };
+    })()`);
+    assert.notEqual(restoreCheck.s2Display, 'none', 'Disabling RowTuner must unhide Shorts #2');
+    assert.equal(restoreCheck.s2RealCount, 5, 'Disabling RowTuner must restore all 5 Shorts back to Shorts #2');
+    assert.equal(restoreCheck.s1RealCount, 5, 'Disabling RowTuner must leave original 5 Shorts in Shorts #1');
+    console.log('PASS [E2E] Real 2026 YouTube Home regression (cols 6, 8, 9): merged 10-Short compact strip, 0 duplicate shelf, clean disable restore');
 
     // Verify Smart Auto-Adjust on narrow 640px viewport
     await cdp.eval(`window.__rtMountScenario('modern')`);
