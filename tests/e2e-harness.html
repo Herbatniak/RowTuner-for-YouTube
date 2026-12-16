@@ -343,19 +343,26 @@
         }
         dism.appendChild(sc);
         if (extraOnExpand > 0) {
-          const moreWrap = document.createElement('div');
-          moreWrap.id = 'more-button';
+          const footerWrap = document.createElement('div');
+          footerWrap.className = 'yt-shelf-expand-footer';
+          footerWrap.style.cssText = 'display:flex;justify-content:center;padding:8px 0;';
+          const shape = document.createElement('yt-button-shape');
           const moreBtn = document.createElement('button');
           moreBtn.type = 'button';
+          moreBtn.style.cssText = 'min-width:140px;height:36px;border-radius:18px;';
           moreBtn.textContent = 'Pokaż więcej';
+          let expandedOnce = false;
           moreBtn.addEventListener('click', () => {
+            if (expandedOnce) return;
+            expandedOnce = true;
             for (let e = 0; e < extraOnExpand; e++) {
               appendRealShort(count + e);
             }
-            moreWrap.setAttribute('hidden', '');
+            moreBtn.textContent = 'Pokaż mniej';
           });
-          moreWrap.appendChild(moreBtn);
-          dism.appendChild(moreWrap);
+          shape.appendChild(moreBtn);
+          footerWrap.appendChild(shape);
+          dism.appendChild(footerWrap);
         }
         shelf.appendChild(dism);
         secContent.appendChild(shelf);

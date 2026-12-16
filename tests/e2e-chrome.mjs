@@ -589,6 +589,7 @@ async function runTests() {
         .sort((a, b) => a.left - b.left);
       const subsShortsInView = subsShortsItems.filter(r => r.right <= cRect.right + 4);
       const nextBtn = subsShortsShelf.querySelector('.rt-scroll-next');
+      const footerToggle = subsShortsShelf.querySelector('.yt-shelf-expand-footer');
 
       return {
         mainVidW,
@@ -601,6 +602,7 @@ async function runTests() {
         subsShortsInViewCount: subsShortsInView.length,
         subsShortsScrollable: subsShortsGrid ? subsShortsGrid.scrollWidth > subsShortsGrid.clientWidth + 2 : false,
         hasNextBtn: Boolean(nextBtn && !nextBtn.hidden),
+        footerToggleHidden: footerToggle ? getComputedStyle(footerToggle).display === 'none' : false,
         subsShortMaxW: Math.max(0, ...subsShortsItems.map(r => r.width)),
         subsShortMaxH: Math.max(0, ...subsShortsItems.map(r => r.height)),
       };
@@ -614,6 +616,7 @@ async function runTests() {
     assert.equal(subsCheck.subsShortsInViewCount, 9, `Subscriptions Shorts shelf must display 9 compact Shorts across 100% width (got ${subsCheck.subsShortsInViewCount})`);
     assert.equal(subsCheck.subsShortsScrollable, true, 'Subscriptions Shorts shelf must be horizontally scrollable');
     assert.equal(subsCheck.hasNextBtn, true, 'Subscriptions Shorts shelf must show right scroll button');
+    assert.equal(subsCheck.footerToggleHidden, true, 'Redundant bottom "Pokaż mniej" footer toggle must be hidden when horizontal scroll strip is active');
     assert.ok(subsCheck.subsShortMaxW <= 215, `Subscriptions Shorts must stay compact <=215px wide (got ${Math.round(subsCheck.subsShortMaxW)}px)`);
     assert.ok(subsCheck.subsShortMaxH <= 390, `Subscriptions Shorts must stay compact <=390px tall (got ${Math.round(subsCheck.subsShortMaxH)}px)`);
 

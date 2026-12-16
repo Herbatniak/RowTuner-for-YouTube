@@ -136,6 +136,7 @@ Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.0.7 | 2026-12-17 | Upgraded Shorts shelf auto-expansion to reliably detect 2026 class-only bottom "Show more" buttons across all languages, hid the redundant bottom "Show less" vertical-toggle bar once horizontal scrolling is active, and removed native scrollbar arrows in Chromium. | Draft |
 | 1.0.6 | 2026-12-17 | Added automatic in-place expansion of Shorts shelves (e.g. Subscriptions "Show more") and converted multi-item Shorts shelves into a sleek 1-row horizontal scrollable strip with scrollbar and left/right navigation buttons — zero hidden Shorts, 100% full width. | Draft |
 | 1.0.5 | 2026-12-17 | Added proportional Short card width capping so standalone 5-item Shorts shelves (such as Subscriptions) stay compact and proportional to videos instead of stretching into oversized vertical cards, while keeping merged Home Shorts rows 100% full width. | Draft |
 | 1.0.4 | 2026-12-16 | Merged nearby/adjacent YouTube Shorts shelves on Home and Subscriptions into a single compact, full-width Shorts row (cutting Shorts height by over 50% and eliminating duplicate stacked Shorts shelves), with full automatic restoration when disabled. | Draft |

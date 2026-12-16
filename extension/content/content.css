@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.6)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.7)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -313,14 +313,16 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-merged-empty="true
   display: none !important;
 }
 
-/* Sleek horizontal scrollable Shorts strip (light & dark theme adaptive) */
-html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"] {
-  scrollbar-width: thin !important;
-  scrollbar-color: rgba(130, 130, 138, 0.55) transparent !important;
+/* Sleek arrow-less horizontal scrollable Shorts strip (light & dark theme adaptive) */
+@supports not selector(::-webkit-scrollbar) {
+  html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"] {
+    scrollbar-width: thin !important;
+    scrollbar-color: rgba(130, 130, 138, 0.55) transparent !important;
+  }
 }
 
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar {
-  height: 7px !important;
+  height: 6px !important;
 }
 
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar-button {
@@ -389,7 +391,8 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"
   right: -10px !important;
 }
 
-/* Hide redundant Show More / Show Less footer once shelf is auto-expanded into a 1-row scrollable bar */
+/* Hide redundant Show More / Show Less footer once shelf is a 1-row horizontal scrollable bar */
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] [data-rt-shelf-footer="true"],
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #more-button,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #show-more-button,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #less-button,
