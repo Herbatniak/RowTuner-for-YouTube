@@ -114,20 +114,119 @@
     }
   }
 
-  function applyInlineShelfGrid(gridEl, cols, rowGapVar = '--rt-grid-gap') {
+  function applyInlineShelfGrid(gridEl, cols, rowGapVar = '--rt-grid-gap', scrollable = false) {
     if (!gridEl) return;
     gridEl.setAttribute('data-rt-inline-shelf-grid', 'true');
     gridEl.style.setProperty('display', 'grid', 'important');
-    gridEl.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
     gridEl.style.setProperty('column-gap', 'var(--rt-grid-gap, 16px)', 'important');
-    gridEl.style.setProperty('row-gap', `var(${rowGapVar}, 16px)`, 'important');
     gridEl.style.setProperty('width', '100%', 'important');
     gridEl.style.setProperty('max-width', 'none', 'important');
     gridEl.style.setProperty('margin-left', '0', 'important');
     gridEl.style.setProperty('margin-right', '0', 'important');
     gridEl.style.setProperty('padding-left', '0', 'important');
     gridEl.style.setProperty('padding-right', '0', 'important');
-    gridEl.style.setProperty('overflow', 'visible', 'important');
+
+    if (scrollable) {
+      gridEl.setAttribute('data-rt-shorts-scroll', 'true');
+      gridEl.style.removeProperty('overflow');
+      gridEl.style.setProperty('grid-template-columns', 'none', 'important');
+      gridEl.style.setProperty('grid-auto-flow', 'column', 'important');
+      gridEl.style.setProperty(
+        'grid-auto-columns',
+        `calc((100% - var(--rt-grid-gap, 16px) * ${Math.max(0, cols - 1)}) / ${Math.max(1, cols)})`,
+        'important'
+      );
+      gridEl.style.setProperty('row-gap', '0', 'important');
+      gridEl.style.setProperty('padding-bottom', '10px', 'important');
+      gridEl.style.setProperty('overflow-x', 'auto', 'important');
+      gridEl.style.setProperty('overflow-y', 'hidden', 'important');
+      gridEl.style.setProperty('scroll-behavior', 'smooth', 'important');
+    } else {
+      gridEl.removeAttribute('data-rt-shorts-scroll');
+      gridEl.style.removeProperty('grid-auto-flow');
+      gridEl.style.removeProperty('grid-auto-columns');
+      gridEl.style.removeProperty('overflow-x');
+      gridEl.style.removeProperty('overflow-y');
+      gridEl.style.removeProperty('padding-bottom');
+      gridEl.style.removeProperty('scroll-behavior');
+      gridEl.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
+      gridEl.style.setProperty('row-gap', `var(${rowGapVar}, 16px)`, 'important');
+      gridEl.style.setProperty('overflow', 'visible', 'important');
+    }
+  }
+
+  function updateScrollButtonVisibility(shelf, gridEl) {
+    const prev = shelf.querySelector(':scope > .rt-scroll-prev');
+    const next = shelf.querySelector(':scope > .rt-scroll-next');
+    if (!prev || !next || !gridEl) return;
+    prev.hidden = gridEl.scrollLeft <= 4;
+    next.hidden = gridEl.scrollLeft + gridEl.clientWidth >= gridEl.scrollWidth - 4;
+  }
+
+  function syncScrollButtons(shelf, gridEl, scrollable) {
+    if (!scrollable || !gridEl) {
+      isMutatingDom = true;
+      try {
+        shelf.querySelectorAll(':scope > .rt-scroll-btn').forEach((btn) => btn.remove());
+        shelf.removeAttribute('data-rt-scroll-host');
+      } finally {
+        isMutatingDom = false;
+      }
+      return;
+    }
+
+    shelf.setAttribute('data-rt-scroll-host', 'true');
+    let prev = shelf.querySelector(':scope > .rt-scroll-prev');
+    let next = shelf.querySelector(':scope > .rt-scroll-next');
+
+    if (!prev || !next) {
+      isMutatingDom = true;
+      try {
+        if (!prev) {
+          prev = document.createElement('button');
+          prev.type = 'button';
+          prev.className = 'rt-scroll-btn rt-scroll-prev';
+          prev.setAttribute('aria-label', 'Scroll Shorts left');
+          prev.textContent = '\u2039';
+          prev.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = Math.max(200, Math.round(gridEl.clientWidth * 0.8));
+            gridEl.scrollBy({ left: -step, behavior: 'smooth' });
+          });
+          shelf.appendChild(prev);
+        }
+        if (!next) {
+          next = document.createElement('button');
+          next.type = 'button';
+          next.className = 'rt-scroll-btn rt-scroll-next';
+          next.setAttribute('aria-label', 'Scroll Shorts right');
+          next.textContent = '\u203A';
+          next.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const step = Math.max(200, Math.round(gridEl.clientWidth * 0.8));
+            gridEl.scrollBy({ left: step, behavior: 'smooth' });
+          });
+          shelf.appendChild(next);
+        }
+      } finally {
+        isMutatingDom = false;
+      }
+
+      if (gridEl.getAttribute('data-rt-scroll-bound') !== 'true') {
+        gridEl.setAttribute('data-rt-scroll-bound', 'true');
+        gridEl.addEventListener(
+          'scroll',
+          () => {
+            updateScrollButtonVisibility(shelf, gridEl);
+          },
+          { passive: true }
+        );
+      }
+    }
+
+    updateScrollButtonVisibility(shelf, gridEl);
   }
 
   function resetSectionContentMargins(shelf) {
@@ -155,6 +254,16 @@
       mergedItemOrigins.clear();
       document.querySelectorAll('[data-rt-merged-empty]').forEach((el) => {
         el.removeAttribute('data-rt-merged-empty');
+      });
+      document.querySelectorAll('.rt-scroll-btn').forEach((btn) => btn.remove());
+      document.querySelectorAll('[data-rt-scroll-host]').forEach((el) => {
+        el.removeAttribute('data-rt-scroll-host');
+      });
+      document.querySelectorAll('[data-rt-auto-expanded]').forEach((el) => {
+        el.removeAttribute('data-rt-auto-expanded');
+      });
+      document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
+        el.removeAttribute('data-rt-hide-shelf-toggle');
       });
     } finally {
       isMutatingDom = false;
@@ -190,8 +299,11 @@
     });
     document.querySelectorAll('[data-rt-inline-shelf-grid]').forEach((el) => {
       el.removeAttribute('data-rt-inline-shelf-grid');
+      el.removeAttribute('data-rt-shorts-scroll');
       el.style.removeProperty('display');
       el.style.removeProperty('grid-template-columns');
+      el.style.removeProperty('grid-auto-flow');
+      el.style.removeProperty('grid-auto-columns');
       el.style.removeProperty('column-gap');
       el.style.removeProperty('row-gap');
       el.style.removeProperty('width');
@@ -200,7 +312,11 @@
       el.style.removeProperty('margin-right');
       el.style.removeProperty('padding-left');
       el.style.removeProperty('padding-right');
+      el.style.removeProperty('padding-bottom');
       el.style.removeProperty('overflow');
+      el.style.removeProperty('overflow-x');
+      el.style.removeProperty('overflow-y');
+      el.style.removeProperty('scroll-behavior');
     });
     document.querySelectorAll('[data-rt-video-shelf]').forEach((el) => {
       el.removeAttribute('data-rt-video-shelf');
@@ -457,6 +573,41 @@
     return false;
   }
 
+  const SHOW_MORE_BTN_SELECTOR = [
+    '#more-button button',
+    '#more-button tp-yt-paper-button',
+    '#show-more-button button',
+    '#show-more-button tp-yt-paper-button',
+    'ytd-button-renderer#more-button button',
+    '.ytGridShelfViewModelGridShelfShowMoreButton button',
+    'yt-button-view-model.ytd-rich-shelf-renderer button',
+  ].join(', ');
+
+  function findShelfShowMoreButton(shelf) {
+    const candidates = shelf.querySelectorAll(SHOW_MORE_BTN_SELECTOR);
+    for (const btn of candidates) {
+      if (btn.tagName === 'A' || btn.hasAttribute('href') || btn.closest('a[href]')) continue;
+      if (btn.closest('#header, #menu, ytd-rich-item-renderer')) continue;
+      if (btn.hasAttribute('hidden') || btn.closest('[hidden]')) continue;
+      if (btn.getAttribute('aria-expanded') === 'true') continue;
+      if (btn.offsetWidth > 0 && btn.offsetHeight > 0) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  function tryAutoExpandShortsShelf(shelf, populatedCount, effectiveShorts) {
+    if (populatedCount >= effectiveShorts) return;
+    if (shelf.getAttribute('data-rt-auto-expanded') === 'true') return;
+    const btn = findShelfShowMoreButton(shelf);
+    if (!btn) return;
+    shelf.setAttribute('data-rt-auto-expanded', 'true');
+    btn.click();
+    setTimeout(() => scheduleSync(false), 160);
+    setTimeout(() => scheduleSync(false), 450);
+  }
+
   async function applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveVideos, effectiveShorts, containerWidth, expanded, gen) {
     const populatedItems = [];
     const emptyItems = [];
@@ -468,44 +619,27 @@
       }
     }
 
+    tryAutoExpandShortsShelf(shelf, populatedItems.length, effectiveShorts);
+
     const hasPopulated = populatedItems.length > 0;
     const activeItems = hasPopulated ? populatedItems : rawItems;
     const itemsToHide = hasPopulated ? emptyItems : [];
-    const targetCount = expanded
-      ? activeItems.length
-      : Math.max(1, Math.min(effectiveShorts, activeItems.length || effectiveShorts));
 
-    await processBatched(
-      activeItems.map((el, idx) => ({ el, idx })),
-      gen,
-      ({ el, idx }) => {
-        if (expanded) {
-          el.removeAttribute('data-rt-shorts-vis');
-          if (el.hasAttribute('hidden')) {
-            el.removeAttribute('hidden');
-            el.setAttribute('data-rt-unhidden', 'true');
-          }
-          if (el.style.display === 'none') {
-            el.style.removeProperty('display');
-            el.setAttribute('data-rt-unhidden-style', 'true');
-          }
-        } else if (idx < targetCount) {
-          if (el.getAttribute('data-rt-shorts-vis') !== 'show') {
-            el.setAttribute('data-rt-shorts-vis', 'show');
-          }
-          if (el.hasAttribute('hidden')) {
-            el.removeAttribute('hidden');
-            el.setAttribute('data-rt-unhidden', 'true');
-          }
-          if (el.style.display === 'none') {
-            el.style.removeProperty('display');
-            el.setAttribute('data-rt-unhidden-style', 'true');
-          }
-        } else if (el.getAttribute('data-rt-shorts-vis') !== 'hide') {
-          el.setAttribute('data-rt-shorts-vis', 'hide');
-        }
+    // NEVER hide any populated Short — reveal all populated Shorts in a single-row strip
+    // (scrollable horizontally whenever more Shorts exist than fit in finalCols).
+    await processBatched(activeItems, gen, (el) => {
+      if (el.getAttribute('data-rt-shorts-vis') !== 'show') {
+        el.setAttribute('data-rt-shorts-vis', 'show');
       }
-    );
+      if (el.hasAttribute('hidden')) {
+        el.removeAttribute('hidden');
+        el.setAttribute('data-rt-unhidden', 'true');
+      }
+      if (el.style.display === 'none') {
+        el.style.removeProperty('display');
+        el.setAttribute('data-rt-unhidden-style', 'true');
+      }
+    });
 
     if (gen !== syncGeneration) return;
 
@@ -515,13 +649,12 @@
       }
     }
 
-    const sliceToMeasure = expanded ? activeItems : activeItems.slice(0, targetCount);
-    const visibleRenderedCount = sliceToMeasure.filter((el) => el.getBoundingClientRect().height > 20).length;
-    const measuredCount = visibleRenderedCount > 0 ? visibleRenderedCount : targetCount;
-    let finalCols = Math.max(1, Math.min(effectiveShorts, measuredCount));
+    const visibleRenderedCount = activeItems.filter((el) => el.getBoundingClientRect().height > 20).length;
+    const measuredCount = visibleRenderedCount > 0 ? visibleRenderedCount : activeItems.length;
+    let finalCols = Math.max(1, Math.min(effectiveShorts, measuredCount || effectiveShorts));
 
-    // Keep single 5-item Shorts shelves (e.g. Subscriptions) compact instead of giant ~313x557px billboards,
-    // while preserving 100% full-width merged 8-10 Short rows on Home.
+    // Keep standalone 5-item Shorts shelves compact instead of giant ~313x557px billboards,
+    // while preserving 100% full-width rows whenever enough Shorts are loaded.
     const shelfWidth = (gridEl && gridEl.clientWidth > 200 ? gridEl.clientWidth : 0) || containerWidth;
     if (shelfWidth > 200 && finalCols < effectiveShorts) {
       const gap = currentSettings.compactLayout ? 10 : 16;
@@ -534,8 +667,17 @@
       }
     }
 
+    const scrollable = measuredCount > finalCols;
     shelf.style.setProperty('--rt-shelf-shorts-cols', String(finalCols));
-    applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap');
+    applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap', scrollable);
+    syncScrollButtons(shelf, gridEl, scrollable);
+
+    if (scrollable && (expanded || shelf.getAttribute('data-rt-auto-expanded') === 'true')) {
+      shelf.setAttribute('data-rt-hide-shelf-toggle', 'true');
+    } else {
+      shelf.removeAttribute('data-rt-hide-shelf-toggle');
+    }
+
     resetSectionContentMargins(shelf);
   }
 

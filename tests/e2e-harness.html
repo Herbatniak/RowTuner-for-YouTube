@@ -306,12 +306,12 @@
         return section;
       }
 
-      function makeRealHome2026ShortsShelf(count, emptyPlaceholders = 0) {
-        // Exact 2026 YouTube Home structure from user console dump:
+      function makeRealHome2026ShortsShelf(count, emptyPlaceholders = 0, extraOnExpand = 0) {
+        // Exact 2026 YouTube Home/Subscriptions structure:
         // ytd-rich-section-renderer > #content > ytd-rich-shelf-renderer (NO [is-shorts]!)
         //   > #dismissible > #contents > ytd-rich-item-renderer.ytdRichItemRendererHost (NO [is-slim-media]!)
         //   > #content > ytm-shorts-lockup-view-model-v2
-        // Plus optional empty [hidden] placeholder items that YouTube injects into the shelf DOM!
+        // Plus optional empty [hidden] placeholder items and optional #more-button ("Pokaż więcej")!
         const section = document.createElement('ytd-rich-section-renderer');
         section.dataset.testShelf = 'shorts-real-2026';
         const secContent = document.createElement('div');
@@ -324,11 +324,14 @@
         const sc = document.createElement('div');
         sc.id = 'contents';
         sc.className = 'style-scope ytd-rich-shelf-renderer';
-        for (let i = 0; i < count; i++) {
+        const appendRealShort = (idx) => {
           const item = document.createElement('ytd-rich-item-renderer');
           item.className = 'ytdRichItemRendererHost';
-          item.innerHTML = `<div id="content"><ytm-shorts-lockup-view-model-v2><a href="/shorts/real${i}"><div class="short-thumb"></div></a><div>Real 2026 Short #${i}</div></ytm-shorts-lockup-view-model-v2></div>`;
+          item.innerHTML = `<div id="content"><ytm-shorts-lockup-view-model-v2><a href="/shorts/real${idx}"><div class="short-thumb"></div></a><div>Real 2026 Short #${idx}</div></ytm-shorts-lockup-view-model-v2></div>`;
           sc.appendChild(item);
+        };
+        for (let i = 0; i < count; i++) {
+          appendRealShort(i);
         }
         for (let p = 0; p < emptyPlaceholders; p++) {
           const placeholder = document.createElement('ytd-rich-item-renderer');
@@ -339,6 +342,21 @@
           sc.appendChild(placeholder);
         }
         dism.appendChild(sc);
+        if (extraOnExpand > 0) {
+          const moreWrap = document.createElement('div');
+          moreWrap.id = 'more-button';
+          const moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.textContent = 'Pokaż więcej';
+          moreBtn.addEventListener('click', () => {
+            for (let e = 0; e < extraOnExpand; e++) {
+              appendRealShort(count + e);
+            }
+            moreWrap.setAttribute('hidden', '');
+          });
+          moreWrap.appendChild(moreBtn);
+          dism.appendChild(moreWrap);
+        }
         shelf.appendChild(dism);
         secContent.appendChild(shelf);
         section.appendChild(secContent);
@@ -448,7 +466,7 @@
           // plus a 1-video shelf (must NEVER blow up to 100% width!), a Shorts shelf, and 12 main feed videos.
           contents.appendChild(makeSubscriptionsVideoShelf('most-relevant', 6, 3));
           contents.appendChild(makeSubscriptionsVideoShelf('single-item', 1, 1));
-          contents.appendChild(makeRealHome2026ShortsShelf(5, 2));
+          contents.appendChild(makeRealHome2026ShortsShelf(5, 2, 7));
           for (let i = 0; i < 12; i++) contents.appendChild(makeModernVideo(i));
         } else if (kind === 'channel-shorts') {
           history.replaceState({}, '', '/@testchannel/shorts');

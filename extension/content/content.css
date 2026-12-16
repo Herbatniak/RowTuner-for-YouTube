@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.5)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.6)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -310,6 +310,92 @@ html[data-rt-active="true"]
   grid-shelf-view-model
   [data-rt-shorts-vis="hide"],
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-merged-empty="true"] {
+  display: none !important;
+}
+
+/* Sleek horizontal scrollable Shorts strip (light & dark theme adaptive) */
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"] {
+  scrollbar-width: thin !important;
+  scrollbar-color: rgba(130, 130, 138, 0.55) transparent !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar {
+  height: 7px !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar-track {
+  background: rgba(130, 130, 138, 0.14) !important;
+  border-radius: 999px !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar-thumb {
+  background: rgba(130, 130, 138, 0.52) !important;
+  border-radius: 999px !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(130, 130, 138, 0.82) !important;
+}
+
+/* Floating left/right navigation buttons for horizontal Shorts strip */
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] {
+  position: relative !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-btn {
+  position: absolute !important;
+  top: 46% !important;
+  transform: translateY(-50%) !important;
+  z-index: 20 !important;
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  border: 1px solid rgba(130, 130, 138, 0.35) !important;
+  background: rgba(24, 24, 28, 0.86) !important;
+  color: #ffffff !important;
+  font-size: 22px !important;
+  line-height: 1 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32) !important;
+  backdrop-filter: blur(6px) !important;
+  transition: background-color 0.15s ease, transform 0.15s ease !important;
+  padding: 0 0 2px !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-btn:hover {
+  background: rgba(10, 132, 255, 0.92) !important;
+  border-color: rgba(10, 132, 255, 0.95) !important;
+  transform: translateY(-50%) scale(1.06) !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-btn[hidden] {
+  display: none !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-prev {
+  left: -10px !important;
+}
+
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-next {
+  right: -10px !important;
+}
+
+/* Hide redundant Show More / Show Less footer once shelf is auto-expanded into a 1-row scrollable bar */
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #more-button,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #show-more-button,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #less-button,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #show-less-button,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #button-container,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .ytGridShelfViewModelGridShelfShowMoreButton {
   display: none !important;
 }
 

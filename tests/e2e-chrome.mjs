@@ -201,9 +201,12 @@ async function measureGridAboveShelf(cdp) {
     }
 
     const shelfRect = shelfVisible ? shelf.getBoundingClientRect() : { left: 0, right: 0, width: 0 };
+    const shortsScrollEl = shelf ? shelf.querySelector('[data-rt-inline-shelf-grid="true"]') : null;
+    const shortsScrollable = shortsScrollEl ? shortsScrollEl.scrollWidth > shortsScrollEl.clientWidth + 2 : false;
+    const inViewRects = shortsRects.filter(r => r.right <= shelfRect.right + 4);
     const shortsSpanRatio =
-      shortsRows.length === 1 && shelfRect.width > 0
-        ? (shortsRects[shortsRects.length - 1].right - shortsRects[0].left) / shelfRect.width
+      shortsRows.length === 1 && shelfRect.width > 0 && inViewRects.length > 0
+        ? (inViewRects[inViewRects.length - 1].right - inViewRects[0].left) / shelfRect.width
         : 0;
 
     return {
@@ -218,8 +221,10 @@ async function measureGridAboveShelf(cdp) {
       firstVideoWidth,
       firstInnerMediaWidth,
       visibleShortsCount: shortsItems.length,
+      shortsInViewCount: inViewRects.length,
       shortsRowCount: shortsRows.length,
       shortsSpanRatio,
+      shortsScrollable,
       maxShortWidth: Math.max(0, ...shortsRects.map(r => r.width)),
     };
   })()`);
@@ -294,13 +299,15 @@ async function runTests() {
       for (let i = 0; i < m.orderedVidsAboveShelf.length; i++) {
         assert.equal(m.orderedVidsAboveShelf[i], i, `Legacy cols=${cols}: video order must remain strictly sequential`);
       }
-      // Legacy Shorts shelf has 6 items, synced proportionally to videosPerRow:
-      // when shelf has >= synced count -> 100% width; when fewer -> compact size guard prevents oversized cards
+      // Legacy Shorts shelf has 6 items, NEVER hides populated Shorts:
+      // when 6 > synced -> horizontal scrollable 1-row strip; when 6 === synced -> 100% width; when 6 < synced -> compact size guard
       const expectedSynced = Math.min(14, Math.max(3, Math.round(cols * 1.5)));
-      const expectedLegacyShorts = Math.min(6, expectedSynced);
-      assert.equal(m.visibleShortsCount, expectedLegacyShorts, `Legacy cols=${cols}: synced Shorts count mismatch`);
+      assert.equal(m.visibleShortsCount, 6, `Legacy cols=${cols}: MUST NEVER hide populated Shorts`);
       assert.equal(m.shortsRowCount, 1, `Legacy cols=${cols}: Shorts shelf must stay on 1 clean row`);
-      if (m.visibleShortsCount >= expectedSynced) {
+      if (expectedSynced < 6) {
+        assert.equal(m.shortsScrollable, true, `Legacy cols=${cols}: Shorts shelf must be horizontally scrollable`);
+        assert.ok(m.shortsSpanRatio >= 0.98, `Legacy cols=${cols}: visible Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
+      } else if (expectedSynced === 6) {
         assert.ok(m.shortsSpanRatio >= 0.98, `Legacy cols=${cols}: Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
       } else {
         assert.ok(m.maxShortWidth <= 215, `Legacy cols=${cols}: partial Shorts shelf must stay compact <=215px wide (got ${Math.round(m.maxShortWidth)}px)`);
@@ -336,7 +343,7 @@ async function runTests() {
       })`);
       await waitFrames(cdp, 8);
 
-      const expectedSyncedShorts = Math.min(10, Math.min(12, Math.max(3, Math.round(cols * 1.5))));
+      const expectedSyncedShorts = Math.min(14, Math.max(3, Math.round(cols * 1.5)));
       const m = await measureGridAboveShelf(cdp);
       assert.equal(m.visibleVideoCount, 18, `Modern cols=${cols}: MUST NEVER hide real videos`);
       assert.equal(m.adHidden, true, `Modern cols=${cols}: AdBlock-hidden ad slot must collapse`);
@@ -349,10 +356,13 @@ async function runTests() {
         m.firstInnerMediaWidth >= m.firstVideoWidth * 0.98,
         `Modern cols=${cols}: inner lockup must defeat 360px cap`
       );
-      // Shorts Sync ON: multi-row modern Shorts flattened to 1 full-width synced row
-      assert.equal(m.visibleShortsCount, expectedSyncedShorts, `Modern cols=${cols}: synced Shorts count mismatch`);
+      // Multi-row modern Shorts flattened to 1 single horizontal row (0 hidden Shorts!)
+      assert.equal(m.visibleShortsCount, 10, `Modern cols=${cols}: MUST NEVER hide populated Shorts`);
       assert.equal(m.shortsRowCount, 1, `Modern cols=${cols}: multi-row modern Shorts shelf must flatten to 1 row`);
-      assert.ok(m.shortsSpanRatio >= 0.98, `Modern cols=${cols}: synced Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
+      if (expectedSyncedShorts < 10) {
+        assert.equal(m.shortsScrollable, true, `Modern cols=${cols}: excess Shorts must be horizontally scrollable`);
+      }
+      assert.ok(m.shortsSpanRatio >= 0.98, `Modern cols=${cols}: visible Shorts must fill >=98% width (got ${m.shortsSpanRatio})`);
     }
 
     // Verify AdBlock OFF (visible sponsored ad card fits neatly in 1 grid column, 0 broken rows)
@@ -547,7 +557,9 @@ async function runTests() {
       hidePlayables: false,
       language: 'pl'
     })`);
-    await waitFrames(cdp, 10);
+    await waitFrames(cdp, 12);
+    await new Promise((r) => setTimeout(r, 300));
+    await waitFrames(cdp, 6);
 
     const subsCheck = await cdp.eval(`(() => {
       const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
@@ -570,9 +582,13 @@ async function runTests() {
       const singleW = singleItem.getBoundingClientRect().width;
 
       const subsShortsShelf = contents.querySelector('[data-test-shelf="shorts-real-2026"]');
+      const subsShortsGrid = subsShortsShelf.querySelector('[data-rt-inline-shelf-grid="true"]');
       const subsShortsItems = Array.from(subsShortsShelf.querySelectorAll('ytd-rich-item-renderer'))
         .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20)
-        .map(el => el.getBoundingClientRect());
+        .map(el => el.getBoundingClientRect())
+        .sort((a, b) => a.left - b.left);
+      const subsShortsInView = subsShortsItems.filter(r => r.right <= cRect.right + 4);
+      const nextBtn = subsShortsShelf.querySelector('.rt-scroll-next');
 
       return {
         mainVidW,
@@ -582,6 +598,9 @@ async function runTests() {
         singleWidthDelta: Math.abs(singleW - mainVidW),
         singleW,
         subsShortsCount: subsShortsItems.length,
+        subsShortsInViewCount: subsShortsInView.length,
+        subsShortsScrollable: subsShortsGrid ? subsShortsGrid.scrollWidth > subsShortsGrid.clientWidth + 2 : false,
+        hasNextBtn: Boolean(nextBtn && !nextBtn.hidden),
         subsShortMaxW: Math.max(0, ...subsShortsItems.map(r => r.width)),
         subsShortMaxH: Math.max(0, ...subsShortsItems.map(r => r.height)),
       };
@@ -591,13 +610,22 @@ async function runTests() {
     assert.ok(subsCheck.mostRelSpan >= 0.99, `Subscriptions "Najtrafniejsze" must span >=99% width (got ${subsCheck.mostRelSpan})`);
     assert.ok(subsCheck.mostRelWidthDelta <= 2, `Subscriptions "Najtrafniejsze" card width must match main feed (${subsCheck.mostRelWidthDelta}px delta)`);
     assert.ok(subsCheck.singleWidthDelta <= 2, `1-video shelf must NEVER blow up to full screen (singleW=${subsCheck.singleW} vs mainVidW=${subsCheck.mainVidW})`);
-    assert.equal(subsCheck.subsShortsCount, 5, `Subscriptions Shorts shelf must show all 5 real Shorts (got ${subsCheck.subsShortsCount})`);
+    assert.equal(subsCheck.subsShortsCount, 12, `Subscriptions Shorts shelf must auto-expand 5+7=12 real Shorts (got ${subsCheck.subsShortsCount})`);
+    assert.equal(subsCheck.subsShortsInViewCount, 9, `Subscriptions Shorts shelf must display 9 compact Shorts across 100% width (got ${subsCheck.subsShortsInViewCount})`);
+    assert.equal(subsCheck.subsShortsScrollable, true, 'Subscriptions Shorts shelf must be horizontally scrollable');
+    assert.equal(subsCheck.hasNextBtn, true, 'Subscriptions Shorts shelf must show right scroll button');
     assert.ok(subsCheck.subsShortMaxW <= 215, `Subscriptions Shorts must stay compact <=215px wide (got ${Math.round(subsCheck.subsShortMaxW)}px)`);
     assert.ok(subsCheck.subsShortMaxH <= 390, `Subscriptions Shorts must stay compact <=390px tall (got ${Math.round(subsCheck.subsShortMaxH)}px)`);
 
     const subsShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(SCRATCH_DIR, 'grid-subscriptions-2026.png'), Buffer.from(subsShot.data, 'base64'));
-    console.log(`PASS [E2E] Subscriptions "Najtrafniejsze" + compact Shorts (${Math.round(subsCheck.subsShortMaxW)}x${Math.round(subsCheck.subsShortMaxH)}px) verified`);
+
+    // Verify clicking the right scroll button actually scrolls the Shorts strip horizontally
+    await cdp.eval(`document.querySelector('[data-test-shelf="shorts-real-2026"] .rt-scroll-next').click()`);
+    await new Promise((r) => setTimeout(r, 350));
+    const scrolledLeft = await cdp.eval(`document.querySelector('[data-test-shelf="shorts-real-2026"] [data-rt-inline-shelf-grid="true"]').scrollLeft`);
+    assert.ok(scrolledLeft > 100, `Clicking .rt-scroll-next must scroll Shorts strip horizontally (got scrollLeft=${scrolledLeft})`);
+    console.log(`PASS [E2E] Subscriptions "Najtrafniejsze" + auto-expanded 12-Short scrollable strip (${Math.round(subsCheck.subsShortMaxW)}x${Math.round(subsCheck.subsShortMaxH)}px, scrollLeft=${Math.round(scrolledLeft)}) verified`);
 
     // -----------------------------------------------------------------------
     // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)
@@ -648,16 +676,19 @@ async function runTests() {
           ? belowS1.filter(v => Math.abs(v.rect.top - belowS1[0].rect.top) < 18)
           : [];
 
+        const s1Grid = shelves[0].querySelector('[data-rt-inline-shelf-grid="true"]');
+        const s1Scrollable = s1Grid ? s1Grid.scrollWidth > s1Grid.clientWidth + 2 : false;
         const s1Items = Array.from(shelves[0].querySelectorAll('ytd-rich-item-renderer'))
           .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20)
           .map(el => el.getBoundingClientRect())
           .sort((a, b) => a.left - b.left);
+        const s1InView = s1Items.filter(r => r.right <= cRect.right + 4);
 
         const row1Span = row1.length ? (row1[row1.length - 1].rect.right - row1[0].rect.left) / cRect.width : 0;
         const belowSpan = firstBelowRow.length
           ? (firstBelowRow[firstBelowRow.length - 1].rect.right - firstBelowRow[0].rect.left) / cRect.width
           : 0;
-        const s1Span = s1Items.length ? (s1Items[s1Items.length - 1].right - s1Items[0].left) / cRect.width : 0;
+        const s1Span = s1InView.length ? (s1InView[s1InView.length - 1].right - s1InView[0].left) / cRect.width : 0;
         const s1MaxHeight = Math.max(0, ...s1Items.map(r => r.height));
         return {
           ghostCollapsed,
@@ -667,25 +698,31 @@ async function runTests() {
           row1Span,
           belowSpan,
           s1ItemCount: s1Items.length,
+          s1InViewCount: s1InView.length,
+          s1Scrollable,
           s1Span,
           s1MaxHeight,
-          s1EdgeDelta: s1Items.length && row1.length
-            ? Math.abs(s1Items[s1Items.length - 1].right - row1[row1.length - 1].rect.right)
+          s1EdgeDelta: s1InView.length && row1.length
+            ? Math.abs(s1InView[s1InView.length - 1].right - row1[row1.length - 1].rect.right)
             : 999,
         };
       })()`);
 
-      const expectedShorts = Math.min(10, Math.round(cols * 1.5));
+      const expectedInView = Math.min(10, Math.round(cols * 1.5));
       assert.equal(realHome.ghostCollapsed, true, `Real Home cols=${cols}: 0px uBlock ghost lockup must collapse`);
       assert.equal(realHome.s2Display, 'none', `Real Home cols=${cols}: duplicate Shorts #2 shelf must be merged and hidden`);
       assert.equal(realHome.row1Count, cols, `Real Home cols=${cols}: Row 1 must backfill to ${cols} full videos (got ${realHome.row1Count})`);
       assert.equal(realHome.belowRowCount, cols, `Real Home cols=${cols}: Row below Shorts must be ${cols} full videos (got ${realHome.belowRowCount})`);
       assert.ok(realHome.row1Span >= 0.99, `Real Home cols=${cols}: Row 1 must span >=99% width (got ${realHome.row1Span})`);
       assert.ok(realHome.belowSpan >= 0.99, `Real Home cols=${cols}: Row below Shorts must span >=99% width (got ${realHome.belowSpan})`);
-      assert.equal(realHome.s1ItemCount, expectedShorts, `Real Home cols=${cols}: merged Shorts shelf must show ${expectedShorts} compact Shorts (got ${realHome.s1ItemCount})`);
+      assert.equal(realHome.s1ItemCount, 10, `Real Home cols=${cols}: merged Shorts shelf must keep all 10 Shorts (0 hidden, got ${realHome.s1ItemCount})`);
+      assert.equal(realHome.s1InViewCount, expectedInView, `Real Home cols=${cols}: ${expectedInView} Shorts must fill viewport width (got ${realHome.s1InViewCount})`);
+      if (expectedInView < 10) {
+        assert.equal(realHome.s1Scrollable, true, `Real Home cols=${cols}: extra Shorts must be scrollable horizontally`);
+      }
       assert.ok(realHome.s1Span >= 0.99, `Real Home cols=${cols}: Shorts #1 must span >=99% width with 0 right gap (got ${realHome.s1Span})`);
       assert.ok(realHome.s1EdgeDelta <= 2, `Real Home cols=${cols}: Shorts right edge must align pixel-for-pixel with Row 1 (${realHome.s1EdgeDelta}px)`);
-      if (expectedShorts >= 10) {
+      if (expectedInView >= 10) {
         assert.ok(realHome.s1MaxHeight < 360, `Real Home cols=${cols}: 10-Short merged row must be compact (<360px tall, got ${Math.round(realHome.s1MaxHeight)}px)`);
       }
 
