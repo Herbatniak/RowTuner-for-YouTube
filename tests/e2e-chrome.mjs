@@ -693,7 +693,25 @@ async function runTests() {
     await new Promise((r) => setTimeout(r, 350));
     const podScrollLeft = await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] [data-rt-inline-shelf-grid="true"]').scrollLeft`);
     assert.ok(podScrollLeft > 100, `Clicking .rt-scroll-next on Podcasts must scroll horizontally (got ${podScrollLeft})`);
-    console.log(`PASS [E2E] Podcasts/Live/Music shelf: auto-expanded 3->10, 6/6 full-width scrollable strip (scrollLeft=${Math.round(podScrollLeft)}) verified`);
+
+    // Simulate YouTube streaming in a late "Pokaż więcej" button after SPA expansion — must auto-hide!
+    await cdp.eval(`(() => {
+      const shelf = document.querySelector('[data-test-video-shelf="podcasts-recommended"] ytd-rich-shelf-renderer > #dismissible');
+      const lateWrap = document.createElement('div');
+      lateWrap.className = 'yt-late-show-more-footer';
+      lateWrap.style.cssText = 'display:flex;justify-content:center;padding:8px 0;';
+      const lateBtn = document.createElement('button');
+      lateBtn.type = 'button';
+      lateBtn.style.cssText = 'min-width:140px;height:36px;';
+      lateBtn.textContent = 'Pokaż więcej';
+      lateWrap.appendChild(lateBtn);
+      shelf.appendChild(lateWrap);
+    })()`);
+    await new Promise((r) => setTimeout(r, 200));
+    await waitFrames(cdp, 6);
+    const lateFooterHidden = await cdp.eval(`getComputedStyle(document.querySelector('.yt-late-show-more-footer')).display === 'none'`);
+    assert.equal(lateFooterHidden, true, 'Late-mounted "Pokaż więcej" footer button must auto-hide once shelf is scrollable');
+    console.log(`PASS [E2E] Podcasts/Live/Music shelf: auto-expanded 3->10, 6/6 full-width scrollable strip (scrollLeft=${Math.round(podScrollLeft)}) + late footer auto-hide verified`);
 
     // -----------------------------------------------------------------------
     // 2f. Hype ("Najbardziej podbijane filmy w tym tygodniu") Multi-Row Expand Regression

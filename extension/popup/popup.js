@@ -122,7 +122,7 @@
     saveTimer = setTimeout(() => {
       saveTimer = null;
       void Settings.saveSettings(state);
-    }, 200);
+    }, 90);
   }
 
   async function updateImmediate(patch) {

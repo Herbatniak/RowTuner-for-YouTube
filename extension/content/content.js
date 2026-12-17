@@ -87,6 +87,7 @@
   function clearInlineGridElement(el) {
     if (!el) return;
     el.removeAttribute('data-rt-inline-grid');
+    el.removeAttribute('data-rt-applied-cols');
     el.style.removeProperty('display');
     el.style.removeProperty('grid-template-columns');
     el.style.removeProperty('grid-auto-flow');
@@ -107,18 +108,22 @@
         clearInlineGridElement(el);
       }
     });
-    container.setAttribute('data-rt-inline-grid', 'true');
-    container.style.setProperty('display', 'grid', 'important');
-    container.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
-    container.style.setProperty('grid-auto-flow', 'dense', 'important');
-    container.style.setProperty('column-gap', 'var(--rt-grid-gap, 16px)', 'important');
-    container.style.setProperty('row-gap', 'var(--rt-row-gap, 28px)', 'important');
-    container.style.setProperty('align-items', 'start', 'important');
-    container.style.setProperty('justify-items', 'stretch', 'important');
-    container.style.setProperty('max-width', 'none', 'important');
+    const colsStr = String(cols);
+    if (container.getAttribute('data-rt-applied-cols') !== colsStr || container.getAttribute('data-rt-inline-grid') !== 'true') {
+      container.setAttribute('data-rt-inline-grid', 'true');
+      container.setAttribute('data-rt-applied-cols', colsStr);
+      container.style.setProperty('display', 'grid', 'important');
+      container.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
+      container.style.setProperty('grid-auto-flow', 'dense', 'important');
+      container.style.setProperty('column-gap', 'var(--rt-grid-gap, 16px)', 'important');
+      container.style.setProperty('row-gap', 'var(--rt-row-gap, 28px)', 'important');
+      container.style.setProperty('align-items', 'start', 'important');
+      container.style.setProperty('justify-items', 'stretch', 'important');
+      container.style.setProperty('max-width', 'none', 'important');
+    }
 
     for (const child of container.children) {
-      if (SPAN_TAGS.has(child.tagName) || child.id === 'spinner') {
+      if ((SPAN_TAGS.has(child.tagName) || child.id === 'spinner') && child.getAttribute('data-rt-inline-span') !== 'true') {
         child.setAttribute('data-rt-inline-span', 'true');
         child.style.setProperty('grid-column', '1 / -1', 'important');
         child.style.setProperty('width', '100%', 'important');
@@ -127,7 +132,7 @@
         child.style.setProperty('margin-right', '0', 'important');
         if (child.tagName === 'YTD-RICH-SECTION-RENDERER') {
           const inner = child.querySelector(':scope > #content');
-          if (inner) {
+          if (inner && inner.getAttribute('data-rt-inline-section-content') !== 'true') {
             inner.setAttribute('data-rt-inline-section-content', 'true');
             inner.style.setProperty('width', '100%', 'important');
             inner.style.setProperty('max-width', 'none', 'important');
@@ -145,6 +150,7 @@
     if (!el) return;
     el.removeAttribute('data-rt-inline-shelf-grid');
     el.removeAttribute('data-rt-shorts-scroll');
+    el.removeAttribute('data-rt-shelf-sig');
     el.style.removeProperty('display');
     el.style.removeProperty('grid-template-columns');
     el.style.removeProperty('grid-auto-flow');
@@ -164,7 +170,7 @@
     el.style.removeProperty('scroll-behavior');
   }
 
-  function temporarilyInert(el, durationMs = 400) {
+  function temporarilyInert(el, durationMs = 220) {
     if (!el || typeof el !== 'object') return;
     const prevTimer = inertTimers.get(el);
     if (prevTimer) clearTimeout(prevTimer);
@@ -182,6 +188,9 @@
 
   function applyInlineShelfGrid(gridEl, cols, rowGapVar = '--rt-grid-gap', scrollable = false) {
     if (!gridEl) return;
+    const sig = `${cols}|${rowGapVar}|${scrollable ? '1' : '0'}`;
+    if (gridEl.getAttribute('data-rt-shelf-sig') === sig) return;
+    gridEl.setAttribute('data-rt-shelf-sig', sig);
     gridEl.setAttribute('data-rt-inline-shelf-grid', 'true');
     gridEl.style.setProperty('display', 'grid', 'important');
     gridEl.style.setProperty('column-gap', 'var(--rt-grid-gap, 16px)', 'important');
@@ -288,6 +297,17 @@
             updateScrollButtonVisibility(shelf, gridEl);
           },
           { passive: true }
+        );
+        // Smooth Shift+wheel horizontal scrolling on Windows (without ever trapping normal vertical scroll!)
+        gridEl.addEventListener(
+          'wheel',
+          (e) => {
+            if (e.shiftKey && Math.abs(e.deltaY) > 0 && gridEl.scrollWidth > gridEl.clientWidth + 2) {
+              e.preventDefault();
+              gridEl.scrollBy({ left: e.deltaY * 1.4, behavior: 'auto' });
+            }
+          },
+          { passive: false }
         );
       }
     }
@@ -659,10 +679,11 @@
     'ytd-menu-renderer',
   ].join(', ');
 
-  function findShelfFooterButton(shelf, gridEl) {
+  function findAllShelfFooterButtons(shelf, gridEl) {
     const scope = shelf.closest('ytd-rich-section-renderer') || shelf;
     const gridRect = gridEl ? gridEl.getBoundingClientRect() : null;
     const candidates = scope.querySelectorAll('button, tp-yt-paper-button, [role="button"]');
+    const matched = [];
     for (const btn of candidates) {
       if (btn.classList.contains('rt-scroll-btn')) continue;
       if (gridEl && gridEl.contains(btn)) continue;
@@ -675,34 +696,51 @@
       const matchesKnown = btn.matches(SHOW_MORE_BTN_SELECTOR);
       const isBelowGrid = Boolean(gridRect && gridRect.height > 0 && rect.top >= gridRect.bottom - 24);
       if (matchesKnown || isBelowGrid) {
-        return btn;
+        matched.push(btn);
       }
     }
-    return null;
+    return matched;
+  }
+
+  function findShelfFooterButton(shelf, gridEl) {
+    return findAllShelfFooterButtons(shelf, gridEl)[0] || null;
+  }
+
+  function setShelfToggleHidden(shelf, gridEl, hide) {
+    const section = shelf.closest('ytd-rich-section-renderer');
+    if (hide) {
+      markShelfFooterWrapper(shelf, gridEl);
+      shelf.setAttribute('data-rt-hide-shelf-toggle', 'true');
+      if (section) section.setAttribute('data-rt-hide-shelf-toggle', 'true');
+    } else {
+      shelf.removeAttribute('data-rt-hide-shelf-toggle');
+      if (section) section.removeAttribute('data-rt-hide-shelf-toggle');
+    }
   }
 
   function markShelfFooterWrapper(shelf, gridEl) {
-    const btn = findShelfFooterButton(shelf, gridEl);
-    if (!btn) return;
-    let wrapper = btn;
-    while (wrapper.parentElement) {
-      const parent = wrapper.parentElement;
-      if (
-        parent === shelf ||
-        parent.id === 'dismissible' ||
-        parent.tagName === 'YTD-RICH-SHELF-RENDERER' ||
-        parent.tagName === 'GRID-SHELF-VIEW-MODEL' ||
-        parent.tagName === 'YTD-RICH-SECTION-RENDERER'
-      ) {
-        break;
+    const btns = findAllShelfFooterButtons(shelf, gridEl);
+    for (const btn of btns) {
+      let wrapper = btn;
+      while (wrapper.parentElement) {
+        const parent = wrapper.parentElement;
+        if (
+          parent === shelf ||
+          parent.id === 'dismissible' ||
+          parent.tagName === 'YTD-RICH-SHELF-RENDERER' ||
+          parent.tagName === 'GRID-SHELF-VIEW-MODEL' ||
+          parent.tagName === 'YTD-RICH-SECTION-RENDERER'
+        ) {
+          break;
+        }
+        if (gridEl && (parent === gridEl || parent.contains(gridEl))) {
+          break;
+        }
+        wrapper = parent;
       }
-      if (gridEl && (parent === gridEl || parent.contains(gridEl))) {
-        break;
+      if (wrapper && wrapper !== shelf && (!gridEl || !wrapper.contains(gridEl))) {
+        wrapper.setAttribute('data-rt-shelf-footer', 'true');
       }
-      wrapper = parent;
-    }
-    if (wrapper && wrapper !== shelf && (!gridEl || !wrapper.contains(gridEl))) {
-      wrapper.setAttribute('data-rt-shelf-footer', 'true');
     }
   }
 
@@ -762,8 +800,7 @@
     // PRE-LOCK horizontal 1-row layout & hide bottom toggle BEFORE clicking so newly stamped
     // cards flow purely sideways with ZERO vertical wrap-and-snap animation!
     applyInlineShelfGrid(gridEl, desiredCols, rowGapVar, true);
-    markShelfFooterWrapper(shelf, gridEl);
-    shelf.setAttribute('data-rt-hide-shelf-toggle', 'true');
+    setShelfToggleHidden(shelf, gridEl, true);
     shelf.setAttribute('data-rt-expanding-until', String(Date.now() + 900));
 
     shelf.setAttribute('data-rt-auto-expand-tries', String(tries + 1));
@@ -773,7 +810,7 @@
     }
 
     // Block YouTube's async .focus() inside gridEl via HTML inert BEFORE Chrome can scroll 1 pixel!
-    temporarilyInert(gridEl, 400);
+    temporarilyInert(gridEl, 380);
 
     // Only activate scrollLock when user has not recently scrolled (never fight wheel momentum!)
     if (Date.now() - lastUserInputAt > 400) {
@@ -782,10 +819,10 @@
 
     // Dispatch MouseEvent('click') instead of btn.click() so Chrome does NOT focus-scroll the page down!
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window }));
-    const footerWrapper = shelf.querySelector('[data-rt-shelf-footer="true"]');
-    if (footerWrapper) {
-      temporarilyInert(footerWrapper, 400);
-    }
+    const scope = shelf.closest('ytd-rich-section-renderer') || shelf;
+    scope.querySelectorAll('[data-rt-shelf-footer="true"]').forEach((footerWrapper) => {
+      temporarilyInert(footerWrapper, 380);
+    });
     if (document.activeElement === btn && typeof btn.blur === 'function') {
       btn.blur();
     }
@@ -855,14 +892,7 @@
 
     applyInlineShelfGrid(gridEl, effectiveVideos, '--rt-row-gap', scrollable);
     syncScrollButtons(shelf, gridEl, scrollable);
-
-    if (scrollable) {
-      markShelfFooterWrapper(shelf, gridEl);
-      shelf.setAttribute('data-rt-hide-shelf-toggle', 'true');
-    } else {
-      shelf.removeAttribute('data-rt-hide-shelf-toggle');
-    }
-
+    setShelfToggleHidden(shelf, gridEl, scrollable);
     resetSectionContentMargins(shelf);
   }
 
@@ -930,14 +960,7 @@
     shelf.style.setProperty('--rt-shelf-shorts-cols', String(finalCols));
     applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap', scrollable);
     syncScrollButtons(shelf, gridEl, scrollable);
-
-    if (scrollable) {
-      markShelfFooterWrapper(shelf, gridEl);
-      shelf.setAttribute('data-rt-hide-shelf-toggle', 'true');
-    } else {
-      shelf.removeAttribute('data-rt-hide-shelf-toggle');
-    }
-
+    setShelfToggleHidden(shelf, gridEl, scrollable);
     resetSectionContentMargins(shelf);
   }
 
@@ -1338,16 +1361,40 @@
     'YTM-SHORTS-LOCKUP-VIEW-MODEL-V2',
   ]);
 
+  const SHELF_FOOTER_BUTTON_TAGS = new Set([
+    'YTD-BUTTON-RENDERER',
+    'YT-BUTTON-VIEW-MODEL',
+    'YT-BUTTON-SHAPE',
+    'BUTTON',
+  ]);
+
   function isRelevantAddedNode(node) {
     if (!node || node.nodeType !== 1) return false;
     if (RELEVANT_MUTATION_TAGS.has(node.tagName)) return true;
+    if (
+      node.closest &&
+      node.closest('[data-rt-video-shelf="true"], [data-rt-shorts-shelf="true"], [data-rt-video-grid="true"], [data-rt-shorts-grid="true"]') &&
+      (SHELF_FOOTER_BUTTON_TAGS.has(node.tagName) ||
+        Boolean(node.querySelector && node.querySelector('button, tp-yt-paper-button, [role="button"]')))
+    ) {
+      return true;
+    }
     return Boolean(
       node.querySelector &&
         node.querySelector('ytd-rich-item-renderer, ytd-rich-shelf-renderer, grid-shelf-view-model, ytd-rich-grid-renderer')
     );
   }
 
+  let mutationCoalesceTimer = null;
   let scrollExpandTimer = null;
+
+  function scheduleMutationSync(withAdRecheck) {
+    if (mutationCoalesceTimer) return;
+    mutationCoalesceTimer = setTimeout(() => {
+      mutationCoalesceTimer = null;
+      scheduleSync(withAdRecheck);
+    }, 50);
+  }
 
   function startObservers() {
     if (!document.body || mutationObserver) return;
@@ -1363,7 +1410,7 @@
           for (const added of m.addedNodes) {
             if (isRelevantAddedNode(added)) {
               const isHome = GridMath.detectYouTubePage(lastPathname) === 'home';
-              scheduleSync(isHome);
+              scheduleMutationSync(isHome);
               return;
             }
           }

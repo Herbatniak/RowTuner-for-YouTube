@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.12)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.13)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -106,6 +106,7 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shelf-item="true"]
   margin: 0 !important;
   padding: 0 !important;
   box-sizing: border-box !important;
+  contain: layout style !important;
 }
 
 /* Always respect native [hidden] and collapse ad-blocked/empty slots ONLY (never real videos) */
@@ -381,6 +382,10 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"
   transform: translateY(-50%) scale(1.06) !important;
 }
 
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-btn:active {
+  transform: translateY(-50%) scale(0.95) !important;
+}
+
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-btn[hidden] {
   display: none !important;
 }
@@ -411,6 +416,9 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle=
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #less-button,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #show-less-button,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #button-container,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .more-button,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .less-button,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] ytd-button-renderer.ytd-rich-shelf-renderer,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .ytGridShelfViewModelGridShelfShowMoreButton {
   display: none !important;
 }
