@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.9)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.10)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -390,6 +390,17 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"
 
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-scroll-host="true"] > .rt-scroll-next {
   right: -10px !important;
+}
+
+/* Kill YouTube's vertical expand/collapse animations on managed shelves */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] #contents,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] > #dismissible,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] #contents {
+  transition: none !important;
+  animation: none !important;
 }
 
 /* Hide redundant Show More / Show Less footer once shelf is a 1-row horizontal scrollable bar */

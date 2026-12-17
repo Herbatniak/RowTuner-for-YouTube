@@ -21,6 +21,7 @@
   let adRecheckTimerB = null;
   let expandRecheckTimer = null;
   let expandedThisSync = 0;
+  let lastVideoExpandAt = 0;
   let scrollLock = null;
   let isMutatingDom = false;
   const mergedItemOrigins = new Map();
@@ -262,10 +263,11 @@
       document.querySelectorAll('[data-rt-scroll-host]').forEach((el) => {
         el.removeAttribute('data-rt-scroll-host');
       });
-      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts]').forEach((el) => {
+      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until]').forEach((el) => {
         el.removeAttribute('data-rt-auto-expanded');
         el.removeAttribute('data-rt-auto-expand-tries');
         el.removeAttribute('data-rt-expand-ts');
+        el.removeAttribute('data-rt-expanding-until');
       });
       document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
         el.removeAttribute('data-rt-hide-shelf-toggle');
@@ -682,26 +684,36 @@
     setTimeout(enforce, 300);
   }
 
-  function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false) {
-    if (populatedCount >= desiredCols) return;
-    if (requireNearViewport && expandedThisSync >= 2) return;
+  function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false, rowGapVar = '--rt-grid-gap') {
+    if (populatedCount >= desiredCols) return false;
     const tries = Number(shelf.getAttribute('data-rt-auto-expand-tries') || '0');
-    if (tries >= 2) return;
+    if (tries >= 2) return false;
     const lastTs = Number(shelf.getAttribute('data-rt-expand-ts') || '0');
-    if (tries === 1 && Date.now() - lastTs < 1200) return;
+    if (tries === 1 && Date.now() - lastTs < 1500) return false;
 
     if (requireNearViewport) {
+      if (expandedThisSync >= 2) return false;
+      if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < 350) return false;
       const rect = shelf.getBoundingClientRect();
-      if (rect.height === 0 || rect.top > window.innerHeight - 20 || rect.bottom < 20) {
-        return;
+      // Require hydrated shelf height (>=180px) and strict in-viewport visibility so stacked
+      // skeleton shelves during document_start / SPA load never trigger a waterfall cascade!
+      if (rect.height < 180 || rect.top > window.innerHeight - 120 || rect.bottom < 40) {
+        return false;
       }
     }
     const btn = findShelfFooterButton(shelf, gridEl);
-    if (!btn) return;
-    if (btn.getAttribute('aria-expanded') === 'true') return;
+    if (!btn) return false;
+    if (btn.getAttribute('aria-expanded') === 'true') return false;
 
     const savedX = window.scrollX;
     const savedY = window.scrollY;
+
+    // PRE-LOCK horizontal 1-row layout & hide bottom toggle BEFORE clicking so newly stamped
+    // cards flow purely sideways with ZERO vertical wrap-and-snap animation!
+    applyInlineShelfGrid(gridEl, desiredCols, rowGapVar, true);
+    markShelfFooterWrapper(shelf, gridEl);
+    shelf.setAttribute('data-rt-hide-shelf-toggle', 'true');
+    shelf.setAttribute('data-rt-expanding-until', String(Date.now() + 900));
 
     shelf.setAttribute('data-rt-auto-expand-tries', String(tries + 1));
     shelf.setAttribute('data-rt-expand-ts', String(Date.now()));
@@ -720,12 +732,16 @@
       window.scrollTo(savedX, savedY);
     }
 
+    if (requireNearViewport) {
+      lastVideoExpandAt = Date.now();
+    }
     expandedThisSync += 1;
     if (expandRecheckTimer) clearTimeout(expandRecheckTimer);
     expandRecheckTimer = setTimeout(() => {
       expandRecheckTimer = null;
       scheduleSync(false);
-    }, 350);
+    }, 380);
+    return true;
   }
 
   async function applyVideoShelfLayout(shelf, gridEl, items, effectiveVideos, gen) {
@@ -739,7 +755,7 @@
       }
     }
 
-    tryAutoExpandShelf(shelf, gridEl, populatedItems.length, effectiveVideos, true);
+    tryAutoExpandShelf(shelf, gridEl, populatedItems.length, effectiveVideos, true, '--rt-row-gap');
 
     await processBatched(populatedItems, gen, (item) => {
       if (item.getAttribute('data-rt-video-vis') !== 'show') {
@@ -770,7 +786,8 @@
 
     const visibleRenderedCount = populatedItems.filter((el) => el.getBoundingClientRect().height > 20).length;
     const measuredCount = visibleRenderedCount > 0 ? visibleRenderedCount : populatedItems.length;
-    const scrollable = measuredCount > effectiveVideos;
+    const expandingPending = Number(shelf.getAttribute('data-rt-expanding-until') || '0') > Date.now();
+    const scrollable = measuredCount > effectiveVideos || expandingPending;
 
     applyInlineShelfGrid(gridEl, effectiveVideos, '--rt-row-gap', scrollable);
     syncScrollButtons(shelf, gridEl, scrollable);
@@ -796,7 +813,7 @@
       }
     }
 
-    tryAutoExpandShelf(shelf, gridEl, populatedItems.length, effectiveShorts, false);
+    tryAutoExpandShelf(shelf, gridEl, populatedItems.length, effectiveShorts, false, '--rt-grid-gap');
 
     const hasPopulated = populatedItems.length > 0;
     const activeItems = hasPopulated ? populatedItems : rawItems;
@@ -844,7 +861,8 @@
       }
     }
 
-    const scrollable = measuredCount > finalCols;
+    const expandingPending = Number(shelf.getAttribute('data-rt-expanding-until') || '0') > Date.now();
+    const scrollable = measuredCount > finalCols || expandingPending;
     shelf.style.setProperty('--rt-shelf-shorts-cols', String(finalCols));
     applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap', scrollable);
     syncScrollButtons(shelf, gridEl, scrollable);
@@ -1332,7 +1350,7 @@
           );
           for (const el of candidates) {
             const r = el.getBoundingClientRect();
-            if (r.height > 0 && r.top < window.innerHeight - 20 && r.bottom > 20) {
+            if (r.height >= 180 && r.top < window.innerHeight - 120 && r.bottom > 40) {
               scheduleSync(false);
               return;
             }
