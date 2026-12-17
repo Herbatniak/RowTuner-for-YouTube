@@ -696,6 +696,55 @@ async function runTests() {
     console.log(`PASS [E2E] Podcasts/Live/Music shelf: auto-expanded 3->10, 6/6 full-width scrollable strip (scrollLeft=${Math.round(podScrollLeft)}) verified`);
 
     // -----------------------------------------------------------------------
+    // 2f. Hype ("Najbardziej podbijane filmy w tym tygodniu") Multi-Row Expand Regression
+    //     Starts with 1 row of 7 videos -> clicking expand adds Row 2 of 2 videos!
+    // -----------------------------------------------------------------------
+    await cdp.eval(`window.__rtMountScenario('hype-expand-2026')`);
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 7,
+      shortsPerRow: 11,
+      syncShortsWithVideos: true,
+      forceExactColumns: false,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: true,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'pl'
+    })`);
+    await waitFrames(cdp, 10);
+    // Simulate user clicking "Pokaż więcej" to append Row 2 (2 videos)
+    await cdp.eval(`document.getElementById('hypeExpandBtn').click()`);
+    await waitFrames(cdp, 12);
+    const hypeCheck = await cdp.eval(`(() => {
+      const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+      const mainVidW = contents.querySelector(':scope > ytd-rich-item-renderer[data-vid="0"]').getBoundingClientRect().width;
+      const shelf = contents.querySelector('[data-test-hype="true"]');
+      const items = Array.from(shelf.querySelectorAll('.ytGridShelfViewModelGridShelfItemV2'))
+        .map(el => el.getBoundingClientRect())
+        .sort((a, b) => a.left - b.left);
+      const widths = items.map(r => r.width);
+      const maxW = Math.max(0, ...widths);
+      const minW = Math.min(...widths);
+      const gap01 = items.length >= 2 ? items[1].left - items[0].right : 0;
+      const grid = shelf.querySelector('[data-rt-inline-shelf-grid="true"]');
+      const scrollable = grid ? grid.scrollWidth > grid.clientWidth + 2 : false;
+      return { count: items.length, mainVidW, maxW, minW, gap01, scrollable };
+    })()`);
+    assert.equal(hypeCheck.count, 9, `Hype shelf must contain all 9 videos after expand (got ${hypeCheck.count})`);
+    assert.ok(Math.abs(hypeCheck.maxW - hypeCheck.mainVidW) <= 2, `Hype expanded cards must match main feed width (maxW=${hypeCheck.maxW} vs mainVidW=${hypeCheck.mainVidW})`);
+    assert.ok(Math.abs(hypeCheck.minW - hypeCheck.mainVidW) <= 2, `Hype cards must all be uniform width (minW=${hypeCheck.minW} vs mainVidW=${hypeCheck.mainVidW})`);
+    assert.ok(hypeCheck.gap01 >= 14, `Hype Row 1 cards must have >=14px gap (never 0px squeezed, got ${hypeCheck.gap01}px)`);
+    assert.equal(hypeCheck.scrollable, true, 'Hype 9-video shelf at 7 cols must flatten into 1 scrollable row');
+    console.log(`PASS [E2E] Hype multi-row expand: 9/9 uniform cards (${Math.round(hypeCheck.maxW)}px, gap=${Math.round(hypeCheck.gap01)}px), 0 giant 2-col row verified`);
+
+    // -----------------------------------------------------------------------
     // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)
     //     [Ad(none), V0, V1, Shorts#1(5 .ytdRichItemRendererHost), V2..V4, Ad(none), V5..V6, Shorts#2(5), V7..V13]
     // -----------------------------------------------------------------------

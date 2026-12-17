@@ -492,6 +492,46 @@
           contents.appendChild(makeModernVideo(v++));
           contents.appendChild(makeRealHome2026ShortsShelf(5, 2));
           for (let i = 0; i < 16; i++) contents.appendChild(makeModernVideo(v++));
+        } else if (kind === 'hype-expand-2026') {
+          history.replaceState({}, '', '/');
+          // Exact "Najbardziej podbijane filmy w tym tygodniu" (Hype) pattern:
+          // grid-shelf-view-model starting with 1 row of 7 videos -> clicking expand appends a 2nd row of 2 videos!
+          const section = document.createElement('ytd-rich-section-renderer');
+          section.dataset.testHype = 'true';
+          const gridShelf = document.createElement('grid-shelf-view-model');
+          const wrap = document.createElement('div');
+          wrap.className = 'ytGridShelfViewModelGridShelfContainer';
+          const makeHypeRow = (startIdx, count) => {
+            const row = document.createElement('div');
+            row.className = 'ytGridShelfViewModelGridShelfRow';
+            for (let i = 0; i < count; i++) {
+              const item = document.createElement('div');
+              item.className = 'ytGridShelfViewModelGridShelfItemV2';
+              const v = makeModernVideo(2000 + startIdx + i);
+              item.appendChild(v.querySelector('yt-lockup-view-model'));
+              row.appendChild(item);
+            }
+            return row;
+          };
+          wrap.appendChild(makeHypeRow(0, 7));
+          gridShelf.appendChild(wrap);
+          const btnWrap = document.createElement('div');
+          btnWrap.className = 'yt-shelf-expand-footer';
+          btnWrap.style.cssText = 'display:flex;justify-content:center;padding:8px 0;';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.id = 'hypeExpandBtn';
+          btn.style.cssText = 'min-width:140px;height:36px;';
+          btn.textContent = 'Pokaż więcej';
+          btn.addEventListener('click', () => {
+            wrap.appendChild(makeHypeRow(7, 2));
+            btn.textContent = 'Pokaż mniej';
+          });
+          btnWrap.appendChild(btn);
+          gridShelf.appendChild(btnWrap);
+          section.appendChild(gridShelf);
+          contents.appendChild(section);
+          for (let i = 0; i < 7; i++) contents.appendChild(makeModernVideo(i));
         } else if (kind === 'music-live-podcasts-2026') {
           history.replaceState({}, '', '/podcasts');
           contents.appendChild(makeSubscriptionsVideoShelf('podcasts-recommended', 3, 3, 7));

@@ -136,6 +136,7 @@ Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1
 
 | Version | Date | Changes | Status |
 |---------|------|---------|--------|
+| 1.0.11 | 2026-12-17 | Eliminated 1-frame scroll pull & snap-back jitter by temporarily setting `inert` on expanding shelves and debouncing scroll-triggered expansion (280ms); fixed multi-row `grid-shelf-view-model` shelves (e.g. "Most hyped videos this week") so newly expanded rows keep uniform card sizes and proper spacing instead of giant 2-column thumbnails. | Draft |
 | 1.0.10 | 2026-12-17 | Pre-locked shelves to 1-row horizontal scrolling and hid bottom toggles before auto-expansion (eliminating vertical wrap-and-snap expand animations), disabled shelf CSS transitions, and gated viewport auto-expansion on hydrated shelf height (`>=180px`) to prevent document_start waterfall cascades. | Draft |
 | 1.0.9 | 2026-12-17 | Fixed scroll-to-bottom jump and page lag on Podcasts and Live tabs by dispatching non-focusing clicks with scroll-position preservation, restricting auto-expansion strictly to in-viewport shelves, coalescing recheck timers, and disabling redundant ad-recheck timers on non-Home pages. | Draft |
 | 1.0.8 | 2026-12-17 | Added YouTube Podcasts (`/podcasts`) support alongside Live and Music hubs, upgraded video/playlist shelves with viewport-aware lazy auto-expansion and horizontal scrollable strips (`‹`/`›` + arrow-less scrollbar), and optimized MutationObserver filtering to reduce browser CPU overhead. | Draft |

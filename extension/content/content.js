@@ -22,8 +22,10 @@
   let expandRecheckTimer = null;
   let expandedThisSync = 0;
   let lastVideoExpandAt = 0;
+  let lastUserInputAt = 0;
   let scrollLock = null;
   let isMutatingDom = false;
+  const inertTimers = new WeakMap();
   const mergedItemOrigins = new Map();
 
   const HTML_ATTRS = [
@@ -116,6 +118,45 @@
         }
       }
     }
+  }
+
+  function clearInlineShelfGrid(el) {
+    if (!el) return;
+    el.removeAttribute('data-rt-inline-shelf-grid');
+    el.removeAttribute('data-rt-shorts-scroll');
+    el.style.removeProperty('display');
+    el.style.removeProperty('grid-template-columns');
+    el.style.removeProperty('grid-auto-flow');
+    el.style.removeProperty('grid-auto-columns');
+    el.style.removeProperty('column-gap');
+    el.style.removeProperty('row-gap');
+    el.style.removeProperty('width');
+    el.style.removeProperty('max-width');
+    el.style.removeProperty('margin-left');
+    el.style.removeProperty('margin-right');
+    el.style.removeProperty('padding-left');
+    el.style.removeProperty('padding-right');
+    el.style.removeProperty('padding-bottom');
+    el.style.removeProperty('overflow');
+    el.style.removeProperty('overflow-x');
+    el.style.removeProperty('overflow-y');
+    el.style.removeProperty('scroll-behavior');
+  }
+
+  function temporarilyInert(el, durationMs = 400) {
+    if (!el || typeof el !== 'object') return;
+    const prevTimer = inertTimers.get(el);
+    if (prevTimer) clearTimeout(prevTimer);
+    el.inert = true;
+    el.setAttribute('data-rt-inert-guard', 'true');
+    const timer = setTimeout(() => {
+      inertTimers.delete(el);
+      if (el.isConnected) {
+        el.inert = false;
+        el.removeAttribute('data-rt-inert-guard');
+      }
+    }, durationMs);
+    inertTimers.set(el, timer);
   }
 
   function applyInlineShelfGrid(gridEl, cols, rowGapVar = '--rt-grid-gap', scrollable = false) {
@@ -263,6 +304,20 @@
       document.querySelectorAll('[data-rt-scroll-host]').forEach((el) => {
         el.removeAttribute('data-rt-scroll-host');
       });
+      document.querySelectorAll('[data-rt-inert-guard]').forEach((el) => {
+        const t = inertTimers.get(el);
+        if (t) clearTimeout(t);
+        inertTimers.delete(el);
+        el.inert = false;
+        el.removeAttribute('data-rt-inert-guard');
+      });
+      document.querySelectorAll('[data-rt-flattened-row]').forEach((el) => {
+        el.removeAttribute('data-rt-flattened-row');
+        el.style.removeProperty('display');
+      });
+      document.querySelectorAll('[data-rt-shelf-item]').forEach((el) => {
+        el.removeAttribute('data-rt-shelf-item');
+      });
       document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until]').forEach((el) => {
         el.removeAttribute('data-rt-auto-expanded');
         el.removeAttribute('data-rt-auto-expand-tries');
@@ -308,25 +363,7 @@
       el.style.removeProperty('padding-right');
     });
     document.querySelectorAll('[data-rt-inline-shelf-grid]').forEach((el) => {
-      el.removeAttribute('data-rt-inline-shelf-grid');
-      el.removeAttribute('data-rt-shorts-scroll');
-      el.style.removeProperty('display');
-      el.style.removeProperty('grid-template-columns');
-      el.style.removeProperty('grid-auto-flow');
-      el.style.removeProperty('grid-auto-columns');
-      el.style.removeProperty('column-gap');
-      el.style.removeProperty('row-gap');
-      el.style.removeProperty('width');
-      el.style.removeProperty('max-width');
-      el.style.removeProperty('margin-left');
-      el.style.removeProperty('margin-right');
-      el.style.removeProperty('padding-left');
-      el.style.removeProperty('padding-right');
-      el.style.removeProperty('padding-bottom');
-      el.style.removeProperty('overflow');
-      el.style.removeProperty('overflow-x');
-      el.style.removeProperty('overflow-y');
-      el.style.removeProperty('scroll-behavior');
+      clearInlineShelfGrid(el);
     });
     document.querySelectorAll('[data-rt-video-shelf]').forEach((el) => {
       el.removeAttribute('data-rt-video-shelf');
@@ -692,6 +729,7 @@
     if (tries === 1 && Date.now() - lastTs < 1500) return false;
 
     if (requireNearViewport) {
+      if (Date.now() - lastUserInputAt < 260) return false;
       if (expandedThisSync >= 2) return false;
       if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < 350) return false;
       const rect = shelf.getBoundingClientRect();
@@ -721,10 +759,20 @@
       shelf.setAttribute('data-rt-auto-expanded', 'true');
     }
 
-    activateScrollLock(shelf, savedX, savedY);
+    // Block YouTube's async .focus() inside gridEl via HTML inert BEFORE Chrome can scroll 1 pixel!
+    temporarilyInert(gridEl, 400);
+
+    // Only activate scrollLock when user has not recently scrolled (never fight wheel momentum!)
+    if (Date.now() - lastUserInputAt > 400) {
+      activateScrollLock(shelf, savedX, savedY);
+    }
 
     // Dispatch MouseEvent('click') instead of btn.click() so Chrome does NOT focus-scroll the page down!
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window }));
+    const footerWrapper = shelf.querySelector('[data-rt-shelf-footer="true"]');
+    if (footerWrapper) {
+      temporarilyInert(footerWrapper, 400);
+    }
     if (document.activeElement === btn && typeof btn.blur === 'function') {
       btn.blur();
     }
@@ -758,6 +806,9 @@
     tryAutoExpandShelf(shelf, gridEl, populatedItems.length, effectiveVideos, true, '--rt-row-gap');
 
     await processBatched(populatedItems, gen, (item) => {
+      if (item.getAttribute('data-rt-shelf-item') !== 'true') {
+        item.setAttribute('data-rt-shelf-item', 'true');
+      }
       if (item.getAttribute('data-rt-video-vis') !== 'show') {
         item.setAttribute('data-rt-video-vis', 'show');
       }
@@ -1027,37 +1078,58 @@
     );
     const modernShortsSet = new Set(modernShortsList);
 
-    const getModernGridAndItems = (shelf) => {
-      const rows = Array.from(
-        shelf.querySelectorAll('.ytGridShelfViewModelGridShelfRow, .yt-grid-shelf-view-model__grid-shelf-row')
-      );
+    const MODERN_ROW_SELECTOR =
+      '.ytGridShelfViewModelGridShelfRow, .ytGridShelfViewModelGridShelfRowV2, .yt-grid-shelf-view-model__grid-shelf-row, [class*="GridShelfRow"]';
+    const MODERN_ITEM_SELECTOR =
+      '.ytGridShelfViewModelGridShelfItem, .ytGridShelfViewModelGridShelfItemV2, .ytGridShelfViewModelLockupItem, .yt-grid-shelf-view-model__grid-shelf-item, [class*="GridShelfItem"], [class*="GridShelfLockupItem"]';
+
+    const getModernGridAndItems = (shelf, cardSelector, containerAttr) => {
+      const rows = Array.from(shelf.querySelectorAll(MODERN_ROW_SELECTOR));
       let gridEl = rows[0] || null;
       if (rows.length > 1 && rows[0].parentElement) {
-        rows[0].parentElement.setAttribute('data-rt-shorts-container', 'true');
-        gridEl = rows[0].parentElement;
+        const container = rows[0].parentElement;
+        container.setAttribute(containerAttr, 'true');
+        for (const row of rows) {
+          // Clear any stale inline display:grid set when rows.length was 1 so display:contents works!
+          if (row.hasAttribute('data-rt-inline-shelf-grid')) {
+            clearInlineShelfGrid(row);
+          }
+          row.setAttribute('data-rt-flattened-row', 'true');
+          row.style.setProperty('display', 'contents', 'important');
+        }
+        gridEl = container;
       }
       let rawItems = [];
       for (const row of rows) {
         for (const child of row.children) {
-          if (child.querySelector('ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, a[href*="/shorts/"]')) {
+          if (child.matches(cardSelector) || child.querySelector(cardSelector)) {
             rawItems.push(child);
           }
         }
       }
       if (rawItems.length === 0) {
-        rawItems = Array.from(
-          shelf.querySelectorAll(
-            '.ytGridShelfViewModelGridShelfItem, .ytGridShelfViewModelGridShelfItemV2, .ytGridShelfViewModelLockupItem, .yt-grid-shelf-view-model__grid-shelf-item'
-          )
-        );
+        rawItems = Array.from(shelf.querySelectorAll(MODERN_ITEM_SELECTOR));
+      }
+      if (rawItems.length === 0) {
+        rawItems = Array.from(shelf.querySelectorAll(cardSelector));
+      }
+      if (!gridEl && rawItems.length > 0 && rawItems[0].parentElement && rawItems[0].parentElement !== shelf) {
+        gridEl = rawItems[0].parentElement;
+      }
+      for (const item of rawItems) {
+        if (item.getAttribute('data-rt-shelf-item') !== 'true') {
+          item.setAttribute('data-rt-shelf-item', 'true');
+        }
       }
       return { gridEl, rawItems };
     };
 
+    const SHORTS_CARD_SELECTOR = 'ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, a[href*="/shorts/"]';
+
     mergeNearbyShortsShelves(
       modernShortsList,
-      (shelf) => getModernGridAndItems(shelf).gridEl,
-      (shelf) => getModernGridAndItems(shelf).rawItems.filter(isPopulatedShortItem),
+      (shelf) => getModernGridAndItems(shelf, SHORTS_CARD_SELECTOR, 'data-rt-shorts-container').gridEl,
+      (shelf) => getModernGridAndItems(shelf, SHORTS_CARD_SELECTOR, 'data-rt-shorts-container').rawItems.filter(isPopulatedShortItem),
       effectiveShorts,
       pageType
     );
@@ -1067,7 +1139,7 @@
       if (shelf.getAttribute('data-rt-merged-empty') === 'true') continue;
       shelf.setAttribute('data-rt-shorts-grid', 'true');
       const expanded = isShelfExpanded(shelf);
-      const { gridEl, rawItems } = getModernGridAndItems(shelf);
+      const { gridEl, rawItems } = getModernGridAndItems(shelf, SHORTS_CARD_SELECTOR, 'data-rt-shorts-container');
       await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveVideos, effectiveShorts, containerWidth, expanded, gen);
     }
 
@@ -1092,30 +1164,8 @@
       if (!shelf.querySelector(VIDEO_CARD_SELECTOR)) continue;
 
       shelf.setAttribute('data-rt-video-grid', 'true');
-      const rows = Array.from(
-        shelf.querySelectorAll('.ytGridShelfViewModelGridShelfRow, .yt-grid-shelf-view-model__grid-shelf-row')
-      );
-      let gridEl = rows[0] || null;
-      if (rows.length > 1 && rows[0].parentElement) {
-        rows[0].parentElement.setAttribute('data-rt-video-container', 'true');
-        gridEl = rows[0].parentElement;
-      }
-      let items = [];
-      for (const row of rows) {
-        for (const child of row.children) {
-          if (child.matches(VIDEO_CARD_SELECTOR) || child.querySelector(VIDEO_CARD_SELECTOR)) {
-            items.push(child);
-          }
-        }
-      }
-      if (items.length === 0) {
-        items = Array.from(
-          shelf.querySelectorAll(
-            '.ytGridShelfViewModelGridShelfItem, .ytGridShelfViewModelGridShelfItemV2, .ytGridShelfViewModelLockupItem, .yt-grid-shelf-view-model__grid-shelf-item'
-          )
-        );
-      }
-      await applyVideoShelfLayout(shelf, gridEl, items, effectiveVideos, gen);
+      const { gridEl, rawItems } = getModernGridAndItems(shelf, VIDEO_CARD_SELECTOR, 'data-rt-video-container');
+      await applyVideoShelfLayout(shelf, gridEl, rawItems, effectiveVideos, gen);
     }
   }
 
@@ -1318,14 +1368,18 @@
     window.addEventListener('yt-page-data-updated', () => scheduleSync(true), { passive: true });
     window.addEventListener('popstate', () => scheduleSync(true), { passive: true });
     window.addEventListener('resize', () => scheduleSync(false), { passive: true });
-    window.addEventListener('wheel', clearScrollLock, { passive: true });
-    window.addEventListener('touchstart', clearScrollLock, { passive: true });
-    window.addEventListener('pointerdown', clearScrollLock, { passive: true });
+    const onUserScrollInput = () => {
+      lastUserInputAt = Date.now();
+      clearScrollLock();
+    };
+    window.addEventListener('wheel', onUserScrollInput, { passive: true });
+    window.addEventListener('touchstart', onUserScrollInput, { passive: true });
+    window.addEventListener('pointerdown', onUserScrollInput, { passive: true });
     window.addEventListener(
       'keydown',
       (e) => {
         if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space', ' ', 'Home', 'End'].includes(e.key)) {
-          clearScrollLock();
+          onUserScrollInput();
         }
       },
       { passive: true }
@@ -1342,7 +1396,8 @@
           }
           scrollLock = null;
         }
-        if (scrollExpandTimer) return;
+        // Debounce (280ms) so shelves ONLY expand after smooth-scroll momentum has fully stopped!
+        if (scrollExpandTimer) clearTimeout(scrollExpandTimer);
         scrollExpandTimer = setTimeout(() => {
           scrollExpandTimer = null;
           const candidates = document.querySelectorAll(
@@ -1355,7 +1410,7 @@
               return;
             }
           }
-        }, 220);
+        }, 280);
       },
       { passive: true }
     );

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.10)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.11)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -50,6 +50,7 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer #con
   width: calc(100% - var(--ytd-rich-grid-gutter-margin, 16px) * 2) !important;
   max-width: none !important;
   box-sizing: border-box !important;
+  overflow-anchor: none !important;
 }
 
 /* Channel /shorts tab uses Shorts column count directly in CSS Grid */
@@ -76,6 +77,7 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #c
   margin-left: 0 !important;
   margin-right: 0 !important;
   box-sizing: border-box !important;
+  overflow-anchor: none !important;
 }
 
 /* Kill YouTube's inner max-width & horizontal margin on rich-section-renderer (eliminates right-side Shorts gap!) */
@@ -91,12 +93,13 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) #content.ytd-rich-section-r
 }
 
 /* Main grid items and explicitly managed shelf items fill 100% of their CSS Grid track cleanly
-   (scoped strictly so unmanaged flex shelves never blow up to 100% viewport width!) */
+   (scoped strictly so unmanaged flex shelves never blow up to 50%/100% viewport width!) */
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer,
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-item-renderer,
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[is-shorts] ytd-rich-item-renderer,
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] ytd-rich-item-renderer,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] ytd-rich-item-renderer {
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] ytd-rich-item-renderer,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shelf-item="true"] {
   width: 100% !important;
   max-width: none !important;
   min-width: 0 !important;
@@ -112,20 +115,18 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-item-renderer:has(
   display: none !important;
 }
 
-/* Force inner video, visible ad (without AdBlock), and Shorts wrappers inside rich grids to fill 100% of their grid cell */
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-item-renderer > #content,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-media,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-media > #dismissible,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer yt-lockup-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer .yt-lockup-view-model-wiz,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer .yt-lockup-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-thumbnail,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer yt-thumbnail-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-ad-slot-renderer,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-in-feed-ad-layout-renderer,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytd-rich-grid-slim-media,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytm-shorts-lockup-view-model,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer ytm-shorts-lockup-view-model-v2 {
+/* Force inner video, visible ad (without AdBlock), and Shorts wrappers inside managed grid cells ONLY
+   (so unknown YouTube flex shelves like future Hype/promo shelves never lose margins or blow up!) */
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-item-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] ytd-rich-item-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] ytd-rich-item-renderer > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shelf-item="true"] > #content,
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-item-renderer :is(ytd-rich-grid-media, ytd-rich-grid-media > #dismissible, yt-lockup-view-model, .yt-lockup-view-model-wiz, .yt-lockup-view-model, ytd-thumbnail, yt-thumbnail-view-model, ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-rich-grid-slim-media, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents > ytd-rich-grid-row > #contents > ytd-rich-item-renderer :is(ytd-rich-grid-media, ytd-rich-grid-media > #dismissible, yt-lockup-view-model, .yt-lockup-view-model-wiz, .yt-lockup-view-model, ytd-thumbnail, yt-thumbnail-view-model, ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-rich-grid-slim-media, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] ytd-rich-item-renderer :is(ytd-rich-grid-media, ytd-rich-grid-media > #dismissible, yt-lockup-view-model, .yt-lockup-view-model-wiz, .yt-lockup-view-model, ytd-thumbnail, yt-thumbnail-view-model),
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] ytd-rich-item-renderer :is(ytd-rich-grid-slim-media, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shelf-item="true"] :is(ytd-rich-grid-media, ytd-rich-grid-media > #dismissible, yt-lockup-view-model, .yt-lockup-view-model-wiz, .yt-lockup-view-model, ytd-thumbnail, yt-thumbnail-view-model, ytd-rich-grid-slim-media, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2) {
   width: 100% !important;
   max-width: 100% !important;
   min-width: 0 !important;
@@ -466,11 +467,7 @@ html[data-rt-active="true"]
   grid-shelf-view-model[data-rt-video-grid="true"]
   [data-rt-video-container="true"]
   > .ytGridShelfViewModelGridShelfRow,
-html[data-rt-active="true"]
-  ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
-  [data-rt-video-container="true"]
-  > .yt-grid-shelf-view-model__grid-shelf-row {
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-flattened-row="true"] {
   display: contents !important;
 }
 
