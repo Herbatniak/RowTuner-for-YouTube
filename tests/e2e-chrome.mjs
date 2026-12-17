@@ -745,6 +745,62 @@ async function runTests() {
     console.log(`PASS [E2E] Hype multi-row expand: 9/9 uniform cards (${Math.round(hypeCheck.maxW)}px, gap=${Math.round(hypeCheck.gap01)}px), 0 giant 2-col row verified`);
 
     // -----------------------------------------------------------------------
+    // 2g. Fast /shorts -> Home SPA Transition Regression
+    //     Reproduces #contents having offsetWidth === 0 for 1 frame while ytd-rich-grid-renderer is visible!
+    // -----------------------------------------------------------------------
+    await cdp.eval(`(() => {
+      history.replaceState({}, '', '/shorts/test123');
+      window.dispatchEvent(new Event('yt-navigate-finish'));
+    })()`);
+    await waitFrames(cdp, 4);
+    await cdp.eval(`(() => {
+      window.__rtMountScenario('modern');
+      const grid = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer');
+      const header = document.createElement('div');
+      header.id = 'header';
+      header.style.cssText = 'display:block;width:100%;height:40px;';
+      grid.insertBefore(header, grid.firstChild);
+      // Temporarily collapse #contents (offsetWidth === 0) while ytd-rich-grid-renderer stays wide
+      const contents = grid.querySelector(':scope > #contents');
+      contents.style.display = 'none';
+      window.dispatchEvent(new Event('yt-navigate-finish'));
+    })()`);
+    await waitFrames(cdp, 6);
+    const midTransition = await cdp.eval(`(() => {
+      const grid = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer');
+      return {
+        gridHasInlineAttr: grid.hasAttribute('data-rt-inline-grid'),
+        gridDisplay: getComputedStyle(grid).display,
+      };
+    })()`);
+    assert.equal(midTransition.gridHasInlineAttr, false, 'ytd-rich-grid-renderer MUST NEVER receive data-rt-inline-grid during SPA transition');
+    assert.notEqual(midTransition.gridDisplay, 'grid', 'ytd-rich-grid-renderer MUST NEVER be turned into display:grid');
+
+    // Now finish mounting #contents and verify automatic retry styles #contents cleanly at full width!
+    await cdp.eval(`(() => {
+      const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+      contents.style.removeProperty('display');
+    })()`);
+    await new Promise((r) => setTimeout(r, 420));
+    await waitFrames(cdp, 6);
+    const afterTransition = await cdp.eval(`(() => {
+      const grid = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer');
+      const header = grid.querySelector(':scope > #header');
+      const contents = grid.querySelector(':scope > #contents');
+      return {
+        gridDisplay: getComputedStyle(grid).display,
+        headerWidth: header.getBoundingClientRect().width,
+        contentsDisplay: getComputedStyle(contents).display,
+        contentsWidth: contents.getBoundingClientRect().width,
+      };
+    })()`);
+    assert.notEqual(afterTransition.gridDisplay, 'grid', 'ytd-rich-grid-renderer must remain block after SPA transition');
+    assert.ok(afterTransition.headerWidth >= 1800, `Header chip bar must keep full width (got ${afterTransition.headerWidth}px)`);
+    assert.equal(afterTransition.contentsDisplay, 'grid', '#contents must automatically switch to CSS Grid once mounted');
+    assert.ok(afterTransition.contentsWidth >= 1700, `#contents must span full width (got ${afterTransition.contentsWidth}px)`);
+    console.log('PASS [E2E] Fast /shorts -> Home SPA transition: ytd-rich-grid-renderer untouched, #contents auto-recovered to full width');
+
+    // -----------------------------------------------------------------------
     // 2c. Exact 2026 YouTube Home DOM Regression (from user's real console dump!)
     //     [Ad(none), V0, V1, Shorts#1(5 .ytdRichItemRendererHost), V2..V4, Ad(none), V5..V6, Shorts#2(5), V7..V13]
     // -----------------------------------------------------------------------

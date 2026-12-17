@@ -64,7 +64,7 @@
     if (contents && contents.offsetWidth > 0) {
       return contents;
     }
-    return grid;
+    return null;
   }
 
   function clearRootState() {
@@ -84,8 +84,29 @@
     'YTD-MESSAGE-RENDERER',
   ]);
 
+  function clearInlineGridElement(el) {
+    if (!el) return;
+    el.removeAttribute('data-rt-inline-grid');
+    el.style.removeProperty('display');
+    el.style.removeProperty('grid-template-columns');
+    el.style.removeProperty('grid-auto-flow');
+    el.style.removeProperty('column-gap');
+    el.style.removeProperty('row-gap');
+    el.style.removeProperty('align-items');
+    el.style.removeProperty('justify-items');
+    el.style.removeProperty('max-width');
+  }
+
   function applyInlineGrid(container, cols) {
-    if (!container) return;
+    // Safety invariant: NEVER apply grid styles to ytd-rich-grid-renderer itself (only its #contents child!)
+    if (!container || container.id !== 'contents' || container.tagName === 'YTD-RICH-GRID-RENDERER') {
+      return;
+    }
+    document.querySelectorAll('[data-rt-inline-grid]').forEach((el) => {
+      if (el !== container) {
+        clearInlineGridElement(el);
+      }
+    });
     container.setAttribute('data-rt-inline-grid', 'true');
     container.style.setProperty('display', 'grid', 'important');
     container.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
@@ -335,15 +356,7 @@
     }
 
     document.querySelectorAll('[data-rt-inline-grid]').forEach((el) => {
-      el.removeAttribute('data-rt-inline-grid');
-      el.style.removeProperty('display');
-      el.style.removeProperty('grid-template-columns');
-      el.style.removeProperty('grid-auto-flow');
-      el.style.removeProperty('column-gap');
-      el.style.removeProperty('row-gap');
-      el.style.removeProperty('align-items');
-      el.style.removeProperty('justify-items');
-      el.style.removeProperty('max-width');
+      clearInlineGridElement(el);
     });
     document.querySelectorAll('[data-rt-inline-span]').forEach((el) => {
       el.removeAttribute('data-rt-inline-span');
@@ -1266,7 +1279,16 @@
     const container = active ? getActiveGridContainer() : null;
     attachResizeObserver(container);
 
-    const measuredWidth = container ? container.clientWidth : Math.max(320, window.innerWidth - 240);
+    // If page is active but #contents is still mid-SPA-transition (offsetWidth === 0), retry shortly
+    if (active && !container && getActiveBrowseGrid()) {
+      setTimeout(() => scheduleSync(false), 120);
+      setTimeout(() => scheduleSync(false), 350);
+    }
+
+    const fallbackWidth = Math.max(320, window.innerWidth - 260);
+    const rawWidth = container ? container.clientWidth : 0;
+    const measuredWidth =
+      rawWidth >= Math.min(420, window.innerWidth * 0.45) ? rawWidth : fallbackWidth;
     const { effectiveVideos, effectiveShorts } = GridMath.computeEffectiveColumns({
       containerWidth: measuredWidth,
       videosPerRow: currentSettings.videosPerRow,
