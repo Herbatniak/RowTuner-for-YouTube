@@ -1,5 +1,5 @@
 /* ==========================================================================
-   RowTuner for YouTube — Native CSS Grid Engine (v1.0.8)
+   RowTuner for YouTube — Native CSS Grid Engine (v1.0.9)
    Scoped strictly to html[data-rt-active="true"] and visible ytd-browse views
    ========================================================================== */
 
@@ -153,6 +153,7 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) grid-shelf-view-model[data-
   padding-left: 0 !important;
   padding-right: 0 !important;
   box-sizing: border-box !important;
+  overflow-anchor: none !important;
 }
 
 html[data-rt-active="true"]
@@ -419,6 +420,7 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) grid-shelf-view-model[data-
   padding-left: 0 !important;
   padding-right: 0 !important;
   box-sizing: border-box !important;
+  overflow-anchor: none !important;
 }
 
 html[data-rt-active="true"]

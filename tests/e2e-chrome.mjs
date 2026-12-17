@@ -668,21 +668,27 @@ async function runTests() {
       const inView = items.filter(r => r.right <= cRect.right + 4);
       const span = inView.length ? (inView[inView.length - 1].right - inView[0].left) / cRect.width : 0;
       const footer = shelf.querySelector('.yt-shelf-expand-footer');
+      const offscreenShelf = contents.querySelector('[data-test-video-shelf="podcasts-offscreen"]');
+      const offscreenCount = offscreenShelf ? offscreenShelf.querySelectorAll('ytd-rich-item-renderer').length : -1;
       return {
         active: document.documentElement.getAttribute('data-rt-active'),
+        scrollY: window.scrollY,
         totalCount: items.length,
         inViewCount: inView.length,
         span,
         scrollable: grid ? grid.scrollWidth > grid.clientWidth + 2 : false,
         footerHidden: footer ? getComputedStyle(footer).display === 'none' : false,
+        offscreenCount,
       };
     })()`);
     assert.equal(podCheck.active, 'true', 'RowTuner must activate on /podcasts');
+    assert.equal(podCheck.scrollY, 0, `Auto-expanding visible shelf must NEVER scroll the page down (got scrollY=${podCheck.scrollY})`);
     assert.equal(podCheck.totalCount, 10, `Podcasts shelf must auto-expand 3+7=10 videos (got ${podCheck.totalCount})`);
     assert.equal(podCheck.inViewCount, 6, `Podcasts shelf must show 6 videos across 100% width (got ${podCheck.inViewCount})`);
     assert.ok(podCheck.span >= 0.99, `Podcasts shelf must span >=99% width (got ${podCheck.span})`);
     assert.equal(podCheck.scrollable, true, 'Podcasts shelf must be horizontally scrollable');
     assert.equal(podCheck.footerHidden, true, 'Podcasts bottom "Pokaż mniej" bar must be hidden');
+    assert.equal(podCheck.offscreenCount, 3, `Offscreen shelf far below fold must NOT cascade-expand prematurely (got ${podCheck.offscreenCount})`);
     await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] .rt-scroll-next').click()`);
     await new Promise((r) => setTimeout(r, 350));
     const podScrollLeft = await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] [data-rt-inline-shelf-grid="true"]').scrollLeft`);

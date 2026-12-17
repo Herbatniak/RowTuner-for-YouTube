@@ -495,6 +495,10 @@
         } else if (kind === 'music-live-podcasts-2026') {
           history.replaceState({}, '', '/podcasts');
           contents.appendChild(makeSubscriptionsVideoShelf('podcasts-recommended', 3, 3, 7));
+          const spacer = document.createElement('ytd-rich-section-renderer');
+          spacer.style.cssText = 'display:block;height:1400px;width:100%;';
+          contents.appendChild(spacer);
+          contents.appendChild(makeSubscriptionsVideoShelf('podcasts-offscreen', 3, 3, 7));
         } else if (kind === 'subscriptions-2026') {
           history.replaceState({}, '', '/feed/subscriptions');
           // Subscriptions page: "Najtrafniejsze" (Most relevant) non-Shorts video shelf (6 videos, 3 hidden),

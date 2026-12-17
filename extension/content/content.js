@@ -19,6 +19,9 @@
   let lastAutoLoadTs = 0;
   let adRecheckTimerA = null;
   let adRecheckTimerB = null;
+  let expandRecheckTimer = null;
+  let expandedThisSync = 0;
+  let scrollLock = null;
   let isMutatingDom = false;
   const mergedItemOrigins = new Map();
 
@@ -259,9 +262,10 @@
       document.querySelectorAll('[data-rt-scroll-host]').forEach((el) => {
         el.removeAttribute('data-rt-scroll-host');
       });
-      document.querySelectorAll('[data-rt-auto-expanded]').forEach((el) => {
+      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts]').forEach((el) => {
         el.removeAttribute('data-rt-auto-expanded');
         el.removeAttribute('data-rt-auto-expand-tries');
+        el.removeAttribute('data-rt-expand-ts');
       });
       document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
         el.removeAttribute('data-rt-hide-shelf-toggle');
@@ -650,26 +654,78 @@
     }
   }
 
+  function clearScrollLock() {
+    scrollLock = null;
+  }
+
+  function activateScrollLock(shelf, x, y) {
+    scrollLock = { x, y, until: Date.now() + 650 };
+    const enforce = () => {
+      if (!scrollLock || Date.now() >= scrollLock.until) {
+        scrollLock = null;
+        return;
+      }
+      if (shelf && document.activeElement && shelf.contains(document.activeElement)) {
+        if (typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      }
+      if (Math.abs(window.scrollY - scrollLock.y) > 2 || Math.abs(window.scrollX - scrollLock.x) > 2) {
+        window.scrollTo(scrollLock.x, scrollLock.y);
+      }
+    };
+    requestAnimationFrame(() => {
+      enforce();
+      requestAnimationFrame(enforce);
+    });
+    setTimeout(enforce, 120);
+    setTimeout(enforce, 300);
+  }
+
   function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false) {
     if (populatedCount >= desiredCols) return;
+    if (requireNearViewport && expandedThisSync >= 2) return;
     const tries = Number(shelf.getAttribute('data-rt-auto-expand-tries') || '0');
     if (tries >= 2) return;
+    const lastTs = Number(shelf.getAttribute('data-rt-expand-ts') || '0');
+    if (tries === 1 && Date.now() - lastTs < 1200) return;
+
     if (requireNearViewport) {
       const rect = shelf.getBoundingClientRect();
-      if (rect.height === 0 || rect.top > window.innerHeight + 700 || rect.bottom < -400) {
+      if (rect.height === 0 || rect.top > window.innerHeight - 20 || rect.bottom < 20) {
         return;
       }
     }
     const btn = findShelfFooterButton(shelf, gridEl);
     if (!btn) return;
     if (btn.getAttribute('aria-expanded') === 'true') return;
+
+    const savedX = window.scrollX;
+    const savedY = window.scrollY;
+
     shelf.setAttribute('data-rt-auto-expand-tries', String(tries + 1));
+    shelf.setAttribute('data-rt-expand-ts', String(Date.now()));
     if (tries + 1 >= 2) {
       shelf.setAttribute('data-rt-auto-expanded', 'true');
     }
-    btn.click();
-    setTimeout(() => scheduleSync(false), 180);
-    setTimeout(() => scheduleSync(false), 550);
+
+    activateScrollLock(shelf, savedX, savedY);
+
+    // Dispatch MouseEvent('click') instead of btn.click() so Chrome does NOT focus-scroll the page down!
+    btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window }));
+    if (document.activeElement === btn && typeof btn.blur === 'function') {
+      btn.blur();
+    }
+    if (Math.abs(window.scrollY - savedY) > 2 || Math.abs(window.scrollX - savedX) > 2) {
+      window.scrollTo(savedX, savedY);
+    }
+
+    expandedThisSync += 1;
+    if (expandRecheckTimer) clearTimeout(expandRecheckTimer);
+    expandRecheckTimer = setTimeout(() => {
+      expandRecheckTimer = null;
+      scheduleSync(false);
+    }, 350);
   }
 
   async function applyVideoShelfLayout(shelf, gridEl, items, effectiveVideos, gen) {
@@ -1131,6 +1187,7 @@
 
   async function runSync() {
     syncScheduled = false;
+    expandedThisSync = 0;
     const gen = ++syncGeneration;
     lastPathname = location.pathname;
 
@@ -1215,7 +1272,8 @@
         if (m.type === 'childList' && m.addedNodes.length > 0) {
           for (const added of m.addedNodes) {
             if (isRelevantAddedNode(added)) {
-              scheduleSync(true);
+              const isHome = GridMath.detectYouTubePage(lastPathname) === 'home';
+              scheduleSync(isHome);
               return;
             }
           }
@@ -1242,20 +1300,44 @@
     window.addEventListener('yt-page-data-updated', () => scheduleSync(true), { passive: true });
     window.addEventListener('popstate', () => scheduleSync(true), { passive: true });
     window.addEventListener('resize', () => scheduleSync(false), { passive: true });
+    window.addEventListener('wheel', clearScrollLock, { passive: true });
+    window.addEventListener('touchstart', clearScrollLock, { passive: true });
+    window.addEventListener('pointerdown', clearScrollLock, { passive: true });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space', ' ', 'Home', 'End'].includes(e.key)) {
+          clearScrollLock();
+        }
+      },
+      { passive: true }
+    );
     window.addEventListener(
       'scroll',
       () => {
+        if (scrollLock) {
+          if (Date.now() < scrollLock.until) {
+            if (Math.abs(window.scrollY - scrollLock.y) > 2 || Math.abs(window.scrollX - scrollLock.x) > 2) {
+              window.scrollTo(scrollLock.x, scrollLock.y);
+            }
+            return;
+          }
+          scrollLock = null;
+        }
         if (scrollExpandTimer) return;
         scrollExpandTimer = setTimeout(() => {
           scrollExpandTimer = null;
-          if (
-            document.querySelector(
-              '[data-rt-video-shelf="true"]:not([data-rt-auto-expanded="true"]), [data-rt-video-grid="true"]:not([data-rt-auto-expanded="true"])'
-            )
-          ) {
-            scheduleSync(false);
+          const candidates = document.querySelectorAll(
+            '[data-rt-video-shelf="true"]:not([data-rt-auto-expanded="true"]), [data-rt-video-grid="true"]:not([data-rt-auto-expanded="true"])'
+          );
+          for (const el of candidates) {
+            const r = el.getBoundingClientRect();
+            if (r.height > 0 && r.top < window.innerHeight - 20 && r.bottom > 20) {
+              scheduleSync(false);
+              return;
+            }
           }
-        }, 200);
+        }, 220);
       },
       { passive: true }
     );
