@@ -1,61 +1,54 @@
 # RowTuner for YouTube
 
-Uniwersalna wtyczka Manifest V3 dla przeglądarek **Chromium** (Chrome, Edge, Brave, Opera, Vivaldi) oraz **Firefox**, pozwalająca dostosować gęstość siatki filmów i Shorts na YouTube na każdym monitorze.
+A minimalist **Manifest V3** browser extension for **Chrome, Edge, Brave, Opera, Vivaldi, and Firefox** that lets you customize how many videos appear per row on YouTube — with full video titles, optional avatar hiding, and clean horizontally scrollable shelves for Shorts, Podcasts, Live, and Music.
 
-## Funkcje / Features
+![RowTuner Home Grid Preview](store-assets/screenshot-1-home-grid.png)
 
-- **Filmy w rzędzie (1–12)** z automatycznym skalowaniem i wyrównywaniem półek **Shorts** razem z siatką filmów (plus osobny przełącznik **Ukryj Shorts**).
-- **Inteligentne dopasowanie (Smart Responsive)** — automatycznie chroni przed zbyt wąskimi miniaturami na małych ekranach laptopów, przy skalowaniu DPI i w oknach split-screen, z opcją **„Wymuś dokładną liczbę kolumn”**.
-- **Karty filmów**: ukrywanie ikony profilu (awatara kanału), pokazywanie **całego tytułu bez ucinania**, skala czcionki (`80%–120%`) oraz tryb kompaktowych odstępów.
-- **Porządkowanie półek**: opcjonalne całkowite ukrycie sekcji Shorts, Postów społeczności oraz Gier (Playables).
-- **Zakres działania**: Strona główna, Subskrypcje, Podcasty oraz strony kanałów (Wideo / Shorts / Na żywo / Muzyka) z osobnymi przełącznikami — bez ingerencji w stronę odtwarzacza (`/watch`), wyniki wyszukiwania (`/results`) i odtwarzacz Shorts (`/shorts/...`).
-- **Synchronizacja i przenoszenie**: `storage.sync` (synchronizacja przez konto przeglądarki) + **Eksport / Import JSON** między różnymi przeglądarkami.
-- **Nowoczesny ciemny popup**: domyślnie ciemny interfejs w stylu ustawień z niebieskimi suwakami, podgląd na żywo bez przeładowywania strony, opcjonalny przycisk **Donate** (`https://ko-fi.com/herbaciak`) oraz **8 języków**: `English`, `Polski`, `Español`, `Deutsch`, `Français`, `Português (Brasil)`, `日本語`, `한국어` (z auto-wykrywaniem języka przeglądarki).
+## Features
 
-### Konfiguracja przycisku Donate
-Adres wsparcia Ko-fi (`https://ko-fi.com/herbaciak`) jest ustawiony w pliku [extension/shared/config.js](extension/shared/config.js) (stała `DONATE_URL`) oraz w [extension/popup/popup.html](extension/popup/popup.html).
+- **Custom Videos per Row (1–12)** — full-width CSS Grid rows with zero hidden videos, compatible with and without AdBlock/uBlock Origin.
+- **Smart Responsive Auto-Adjust** — automatically adapts column count on smaller laptop screens, DPI scaling, or split-screen windows (with an option to force exact columns).
+- **Unified Shorts & Horizontal Shelves** — Shorts shelves automatically scale proportionally to your video rows; Shorts, Podcasts, Live, and Music shelves expand smoothly into clean 1-row horizontal strips with `‹` / `›` navigation buttons and `Shift + scroll` support.
+- **Card Appearance Controls** — hide channel profile avatars, display **full untruncated titles**, enable compact spacing, and adjust font scale (`80%–120%`).
+- **Shelf Decluttering** — optionally hide Shorts, Community Posts, or Playables (Games) shelves.
+- **Per-Page Toggles** — independently toggle Home, Subscriptions, and Channel pages (including Live, Music, and Podcasts). Watch pages (`/watch`), search (`/results`), and the Shorts player (`/shorts/...`) remain untouched.
+- **Pitch-Black Dark UI & 8 Languages** — available in English, Polski, Español, Deutsch, Français, Português (Brasil), 日本語, and 한국어 with automatic browser language detection.
+- **Sync & Backup** — uses browser `storage.sync` (with `storage.local` fallback) plus one-click **JSON Export / Import**.
 
----
+![Before and After Comparison](store-assets/screenshot-3-before-after.png)
 
-## Instalacja lokalna (do testów)
+## Local Installation
 
 ### Chrome / Edge / Brave / Opera / Vivaldi
-1. Otwórz `chrome://extensions` (lub `edge://extensions` / `brave://extensions`).
-2. Włącz **Tryb dewelopera** (Developer mode) w prawym górnym rogu.
-3. Kliknij **Załaduj rozpakowane** (Load unpacked) i wybierz folder `extension/`.
-4. Otwórz `https://www.youtube.com/` i kliknij ikonę **RowTuner** na pasku przeglądarki.
+1. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`).
+2. Enable **Developer mode** in the top-right corner.
+3. Click **Load unpacked** and select the `extension/` folder.
+4. Open [YouTube](https://www.youtube.com/) and click the **RowTuner** icon in your toolbar.
 
 ### Firefox
-1. Najpierw zbuduj paczkę Firefox:
-   ```powershell
+1. Build the Firefox package:
+   ```bash
    python scripts/build.py
    ```
-2. Otwórz `about:debugging#/runtime/this-firefox`.
-3. Kliknij **Wczytaj tymczasowy dodatek** (Load Temporary Add-on) i wybierz `dist/firefox/manifest.json`.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Click **Load Temporary Add-on** and select `dist/firefox/manifest.json`.
 
----
+## Building & Testing
 
-## Budowanie paczek do sklepów (Chrome Web Store & Firefox Add-ons)
+Requirements: **Python 3.11+** (with `Pillow`) and **Node.js 20+**.
 
-Wymagania: **Python 3.11+** (z biblioteką `Pillow`) oraz **Node.js 20+** (do testów).
-
-```powershell
-# 1. (Opcjonalnie) Wygeneruj ponownie ikony PNG i grafikę promocyjną
-python scripts/generate_icons.py
-
-# 2. Zbuduj i zwaliduj paczki ZIP pod Chrome Web Store i Firefox AMO
+```bash
+# Build and validate Chrome & Firefox ZIP archives into dist/
 python scripts/build.py
 
-# 3. Uruchom testy automatyczne
+# Run unit & security/privacy audit tests
 node --test tests/rowtuner.test.mjs
 ```
 
-Wygenerowane paczki gotowe do wgrania w panelu dewelopera znajdziesz w folderze `dist/`:
-- `dist/rowtuner-for-youtube-v1.0.14-chrome.zip` — do **Chrome Web Store** (oraz Edge Add-ons)
-- `dist/rowtuner-for-youtube-v1.0.14-firefox.zip` — do **Firefox Add-ons (AMO)**
+## Privacy
 
-### Publikacja w Chrome Web Store
-Wszystkie gotowe teksty opisowe, uzasadnienia uprawnień, tabela prywatności i lista kontrolna znajdują się w pliku [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md), a gotowa polityka prywatności w [PRIVACY.md](PRIVACY.md). Przed wysłaniem do sklepu:
-1. Zastąp dane kontaktowe (`<your-email@example.com>`) i opublikuj `PRIVACY.md` (np. na GitHub Pages).
-2. Zrób 1–3 zrzuty ekranu `1280×800` działającej wtyczki na YouTube.
-3. Wgraj `dist/rowtuner-for-youtube-v1.0.14-chrome.zip` w [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole).
+RowTuner for YouTube does **not** collect, track, or transmit any personal data or browsing history. See the full [Privacy Policy](PRIVACY.md).
+
+## Support
+
+If you find RowTuner useful, you can optionally support its development on [Ko-fi](https://ko-fi.com/herbaciak).
