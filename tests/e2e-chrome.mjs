@@ -711,7 +711,30 @@ async function runTests() {
     await waitFrames(cdp, 6);
     const lateFooterHidden = await cdp.eval(`getComputedStyle(document.querySelector('.yt-late-show-more-footer')).display === 'none'`);
     assert.equal(lateFooterHidden, true, 'Late-mounted "Pokaż więcej" footer button must auto-hide once shelf is scrollable');
-    console.log(`PASS [E2E] Podcasts/Live/Music shelf: auto-expanded 3->10, 6/6 full-width scrollable strip (scrollLeft=${Math.round(podScrollLeft)}) + late footer auto-hide verified`);
+
+    // Simulate SPA navigation from Music/Podcasts -> Movies (/feed/storefront) while old ytd-browse is still visible!
+    // Must NEVER flash back "Pokaż więcej" buttons before YouTube hides the old ytd-browse DOM.
+    await cdp.eval(`(() => {
+      history.replaceState({}, '', '/feed/storefront?bp=ogUCKAU%3D');
+      window.dispatchEvent(new Event('yt-navigate-start'));
+      window.dispatchEvent(new Event('yt-navigate-finish'));
+    })()`);
+    await waitFrames(cdp, 8);
+    const duringNavFlash = await cdp.eval(`({
+      active: document.documentElement.getAttribute('data-rt-active'),
+      origFooterHidden: getComputedStyle(document.querySelector('.yt-shelf-expand-footer')).display === 'none',
+      lateFooterHidden: getComputedStyle(document.querySelector('.yt-late-show-more-footer')).display === 'none',
+    })`);
+    assert.equal(duringNavFlash.active, 'true', 'Must keep RowTuner active on departing browse until YouTube hides/swaps it');
+    assert.equal(duringNavFlash.origFooterHidden, true, 'Original "Pokaż więcej" footer must NOT flash visible while next route loads');
+    assert.equal(duringNavFlash.lateFooterHidden, true, 'Late "Pokaż więcej" footer must NOT flash visible while next route loads');
+
+    // Now simulate YouTube actually hiding the old ytd-browse (Movies page takes over) -> must tear down cleanly!
+    await cdp.eval(`document.querySelector('ytd-browse:not([hidden])').setAttribute('hidden', '')`);
+    await waitFrames(cdp, 8);
+    const afterNavSwap = await cdp.eval(`document.documentElement.getAttribute('data-rt-active')`);
+    assert.equal(afterNavSwap, null, 'RowTuner must cleanly deactivate once departing ytd-browse is hidden');
+    console.log(`PASS [E2E] Podcasts/Live/Music shelf: auto-expanded 3->10, 6/6 full-width scrollable strip (scrollLeft=${Math.round(podScrollLeft)}) + late footer auto-hide + zero SPA nav flash verified`);
 
     // -----------------------------------------------------------------------
     // 2f. Hype ("Najbardziej podbijane filmy w tym tygodniu") Multi-Row Expand Regression

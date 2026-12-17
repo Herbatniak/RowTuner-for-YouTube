@@ -25,6 +25,13 @@
   let lastUserInputAt = 0;
   let scrollLock = null;
   let isMutatingDom = false;
+  let lastManagedPathname = '';
+  let lastManagedContainer = null;
+  let lastManagedBrowse = null;
+  let lastManagedBrowseSubtype = null;
+  let pendingTeardownStartedAt = 0;
+  let pendingTeardownTimer = null;
+  let pendingTeardownObserver = null;
   const inertTimers = new WeakMap();
   const mergedItemOrigins = new Map();
 
@@ -1289,6 +1296,53 @@
     resizeObserver.observe(container);
   }
 
+  function clearPendingTeardown() {
+    pendingTeardownStartedAt = 0;
+    if (pendingTeardownTimer) {
+      clearTimeout(pendingTeardownTimer);
+      pendingTeardownTimer = null;
+    }
+    if (pendingTeardownObserver) {
+      pendingTeardownObserver.disconnect();
+      pendingTeardownObserver = null;
+    }
+  }
+
+  function isOldManagedPageStillVisible() {
+    if (!lastManagedContainer || !lastManagedContainer.isConnected) return false;
+    if (lastManagedContainer.offsetWidth <= 0) return false;
+    if (lastManagedBrowse) {
+      if (!lastManagedBrowse.isConnected) return false;
+      if (lastManagedBrowse.hasAttribute('hidden')) return false;
+      if (lastManagedBrowse.offsetWidth <= 0) return false;
+      if (lastManagedBrowse.getAttribute('page-subtype') !== lastManagedBrowseSubtype) return false;
+    }
+    return true;
+  }
+
+  function schedulePendingTeardownWatch() {
+    if (!pendingTeardownStartedAt) {
+      pendingTeardownStartedAt = Date.now();
+    }
+    if (!pendingTeardownObserver && lastManagedBrowse && lastManagedBrowse.isConnected) {
+      pendingTeardownObserver = new MutationObserver(() => {
+        if (!isOldManagedPageStillVisible()) {
+          clearPendingTeardown();
+          scheduleSync(false);
+        }
+      });
+      pendingTeardownObserver.observe(lastManagedBrowse, {
+        attributes: true,
+        attributeFilter: ['hidden', 'page-subtype'],
+      });
+    }
+    if (pendingTeardownTimer) clearTimeout(pendingTeardownTimer);
+    pendingTeardownTimer = setTimeout(() => {
+      pendingTeardownTimer = null;
+      scheduleSync(false);
+    }, 100);
+  }
+
   async function runSync() {
     syncScheduled = false;
     expandedThisSync = 0;
@@ -1299,8 +1353,40 @@
     const isChannelShorts = GridMath.isChannelShortsPath(lastPathname);
     const active = GridMath.shouldApplyOnPage(pageType, currentSettings);
 
+    if (!active) {
+      const deferTeardown =
+        currentSettings.enabled &&
+        lastManagedPathname !== '' &&
+        lastPathname !== lastManagedPathname &&
+        document.documentElement.getAttribute('data-rt-active') === 'true' &&
+        isOldManagedPageStillVisible() &&
+        (!pendingTeardownStartedAt || Date.now() - pendingTeardownStartedAt < 3500);
+
+      if (deferTeardown) {
+        // Departing managed page (e.g. Music -> Movies /feed/storefront) is still visibly
+        // rendered while YouTube loads the next route. Keep its layout & hidden "Show more"
+        // buttons intact until YouTube actually hides/replaces the old ytd-browse DOM.
+        schedulePendingTeardownWatch();
+        return;
+      }
+
+      clearPendingTeardown();
+      lastManagedPathname = '';
+      lastManagedContainer = null;
+      lastManagedBrowse = null;
+      lastManagedBrowseSubtype = null;
+    }
+
     const container = active ? getActiveGridContainer() : null;
     attachResizeObserver(container);
+
+    if (active && container) {
+      clearPendingTeardown();
+      lastManagedPathname = lastPathname;
+      lastManagedContainer = container;
+      lastManagedBrowse = container.closest('ytd-browse');
+      lastManagedBrowseSubtype = lastManagedBrowse ? lastManagedBrowse.getAttribute('page-subtype') : null;
+    }
 
     // If page is active but #contents is still mid-SPA-transition (offsetWidth === 0), retry shortly
     if (active && !container && getActiveBrowseGrid()) {
@@ -1430,6 +1516,9 @@
 
     Settings.onSettingsChanged((next) => {
       currentSettings = next;
+      if (!next.enabled) {
+        clearPendingTeardown();
+      }
       scheduleSync(false);
     });
 
