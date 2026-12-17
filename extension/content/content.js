@@ -268,7 +268,7 @@
           prev = document.createElement('button');
           prev.type = 'button';
           prev.className = 'rt-scroll-btn rt-scroll-prev';
-          prev.setAttribute('aria-label', 'Scroll Shorts left');
+          prev.setAttribute('aria-label', 'Scroll shelf left');
           prev.textContent = '\u2039';
           prev.addEventListener('click', (e) => {
             e.preventDefault();
@@ -282,7 +282,7 @@
           next = document.createElement('button');
           next.type = 'button';
           next.className = 'rt-scroll-btn rt-scroll-next';
-          next.setAttribute('aria-label', 'Scroll Shorts right');
+          next.setAttribute('aria-label', 'Scroll shelf right');
           next.textContent = '\u203A';
           next.addEventListener('click', (e) => {
             e.preventDefault();

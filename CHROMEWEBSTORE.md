@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — RowTuner for YouTube
 
-> Last Updated: 2026-12-16
+> Last Updated: 2026-12-17
 
 ## Store Listing
 
@@ -14,17 +14,18 @@ Customize videos and Shorts per row on YouTube, hide channel avatars, show full 
 Take control of your YouTube feed density and layout on any screen size, from compact laptops to ultrawide monitors.
 
 Key features:
-Customize how many videos appear per row (1 to 12) for any screen size — Shorts shelves automatically scale and align edge-to-edge with your video rows
-Optionally hide Shorts shelves completely with a single switch
-Smart responsive scaling automatically prevents cramped thumbnails on narrow windows and high-DPI laptop screens, with an optional toggle to force your exact column count
-Hide channel profile avatars to reclaim space and keep the focus on thumbnails and titles
-Show full, untruncated video titles without ellipsis cutoff
-Adjust text scale (80% to 120%) and enable compact spacing for high-density grids
-Optionally hide Community Posts and Playables (Games) shelves
-Choose where RowTuner is active: Home, Subscriptions, and Channel pages (Videos, Shorts, and Live tabs)
-Live preview as you adjust sliders — no page reload required
-Automatic light and dark theme, plus Polish and English interface support
-Your settings sync across your signed-in browsers, with one-click JSON export and import for easy backup or transfer between browsers
+- Customize how many videos appear per row (1 to 12) for any screen size — Shorts shelves automatically scale and align edge-to-edge with your video rows
+- Clean 1-row horizontal scrollable strips for Shorts, Podcasts, Live, and Music shelves with smooth navigation arrows and Shift+scroll support
+- Optionally hide Shorts shelves completely with a single switch
+- Smart responsive scaling automatically prevents cramped thumbnails on narrow windows and high-DPI laptop screens, with an optional toggle to force your exact column count
+- Hide channel profile avatars to reclaim space and keep the focus on thumbnails and titles
+- Show full, untruncated video titles without ellipsis cutoff
+- Adjust text scale (80% to 120%) and enable compact spacing for high-density grids
+- Optionally hide Community Posts and Playables (Games) shelves
+- Choose where RowTuner is active: Home, Subscriptions, and Channel pages (Videos, Shorts, Live, Music, and Podcasts) — watch pages (`/watch`), search (`/results`), and the Shorts player remain untouched
+- Live preview as you adjust sliders — no page reload required
+- Minimalist pitch-black dark interface available in 8 languages (English, Polish, Spanish, German, French, Portuguese (Brazil), Japanese, and Korean) with automatic browser language detection
+- Your settings sync across your signed-in browsers, with one-click JSON export and import for easy backup or transfer between browsers
 
 How to use:
 1. Install RowTuner for YouTube and pin it to your toolbar.
@@ -55,16 +56,16 @@ English
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `extension/icons/icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 | ⬜ Not created | `store-assets/screenshot-1-home-grid.png` |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ⬜ Not created | `store-assets/screenshot-2-popup-cards.png` |
-| Screenshot 3 [RECOMMENDED] | 1280×800 | ⬜ Not created | `store-assets/screenshot-3-before-after.png` |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ✅ Ready | `store-assets/promo-small-440x280.png` |
+| Screenshot 1 [REQUIRED] | 1280×800 PNG (RGB) | ✅ Ready | `store-assets/screenshot-1-home-grid.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 PNG (RGB) | ✅ Ready | `store-assets/screenshot-2-popup-cards.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 PNG (RGB) | ✅ Ready | `store-assets/screenshot-3-before-after.png` |
+| Small Promo Tile [RECOMMENDED] | 440×280 PNG (RGB) | ✅ Ready | `store-assets/promo-small-440x280.png` |
 
 ### Screenshot Notes
-Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1280×800** on YouTube:
-1. **Screenshot 1 (Required)**: YouTube Home with 6 videos per row, full titles enabled, and the RowTuner popup open on the right.
-2. **Screenshot 2 (Recommended)**: Video cards close-up showing hidden channel avatars, full multi-line titles, and compact spacing.
-3. **Screenshot 3 (Recommended)**: Subscriptions or Channel page with Shorts hidden and clean dense video rows.
+All 3 ready-to-upload **1280×800** 24-bit RGB PNG screenshots (plus the **440×280** Small Promo Tile) are pre-generated in `store-assets/`:
+1. **Screenshot 1 (`screenshot-1-home-grid.png`)**: 6 videos per row, full titles, compact 1-row horizontal Shorts strip, and the live dark RowTuner popup.
+2. **Screenshot 2 (`screenshot-2-popup-cards.png`)**: Card appearance showcase (hidden channel avatars, full multi-line titles, compact spacing) and 1-row scrollable Podcasts/Live/Music shelves.
+3. **Screenshot 3 (`screenshot-3-before-after.png`)**: Side-by-side Before (3 giant thumbnails) vs. After (6 crisp full-title videos), plus Settings view showing all 8 languages, Ko-fi support link, and JSON export/import.
 
 ---
 
@@ -72,8 +73,8 @@ Before submitting to the Chrome Web Store, capture 1–3 real screenshots at **1
 
 | Permission | Type | Justification |
 |------------|------|---------------|
-| `storage` | permissions | Saves the user's chosen layout preferences (videos per row, Shorts per row, hide avatar, full title, font scale, shelf toggles, active pages, and language) and syncs them across the user's signed-in browsers. |
-| `https://www.youtube.com/*` | content_scripts | Applies the user's chosen grid column counts, card styling, and shelf visibility toggles directly to YouTube's Home, Subscriptions, and Channel pages. |
+| `storage` | permissions | Saves the user's chosen layout preferences (videos per row, auto-adjust mode, hide avatar, full title, font scale, compact spacing, shelf toggles, active pages, and interface language) and syncs them across the user's signed-in browsers. |
+| `https://www.youtube.com/*` | content_scripts | Applies the user's chosen grid column counts, card styling, horizontal shelf scrolling, and shelf visibility toggles directly to YouTube's Home, Subscriptions, Channels, Live, Music, and Podcasts feeds. |
 
 ---
 

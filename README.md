@@ -8,12 +8,12 @@ Uniwersalna wtyczka Manifest V3 dla przeglądarek **Chromium** (Chrome, Edge, Br
 - **Inteligentne dopasowanie (Smart Responsive)** — automatycznie chroni przed zbyt wąskimi miniaturami na małych ekranach laptopów, przy skalowaniu DPI i w oknach split-screen, z opcją **„Wymuś dokładną liczbę kolumn”**.
 - **Karty filmów**: ukrywanie ikony profilu (awatara kanału), pokazywanie **całego tytułu bez ucinania**, skala czcionki (`80%–120%`) oraz tryb kompaktowych odstępów.
 - **Porządkowanie półek**: opcjonalne całkowite ukrycie sekcji Shorts, Postów społeczności oraz Gier (Playables).
-- **Zakres działania**: Strona główna, Subskrypcje i strony kanałów (Wideo / Shorts / Na żywo) z osobnymi przełącznikami — bez ingerencji w stronę odtwarzacza (`/watch`).
+- **Zakres działania**: Strona główna, Subskrypcje, Podcasty oraz strony kanałów (Wideo / Shorts / Na żywo / Muzyka) z osobnymi przełącznikami — bez ingerencji w stronę odtwarzacza (`/watch`), wyniki wyszukiwania (`/results`) i odtwarzacz Shorts (`/shorts/...`).
 - **Synchronizacja i przenoszenie**: `storage.sync` (synchronizacja przez konto przeglądarki) + **Eksport / Import JSON** między różnymi przeglądarkami.
-- **Nowoczesny ciemny popup**: domyślnie ciemny interfejs w stylu ustawień z niebieskimi suwakami, podgląd na żywo bez przeładowywania strony, przycisk **Donate** (konfigurowalny w `extension/shared/config.js`) oraz **8 języków**: `English`, `Polski`, `Español`, `Deutsch`, `Français`, `Português (Brasil)`, `日本語`, `한국어` (z auto-wykrywaniem języka przeglądarki).
+- **Nowoczesny ciemny popup**: domyślnie ciemny interfejs w stylu ustawień z niebieskimi suwakami, podgląd na żywo bez przeładowywania strony, opcjonalny przycisk **Donate** (`https://ko-fi.com/herbaciak`) oraz **8 języków**: `English`, `Polski`, `Español`, `Deutsch`, `Français`, `Português (Brasil)`, `日本語`, `한국어` (z auto-wykrywaniem języka przeglądarki).
 
 ### Konfiguracja przycisku Donate
-Przed publikacją w sklepie wpisz swój adres Ko-fi lub Buy Me a Coffee w pliku [extension/shared/config.js](extension/shared/config.js) (stała `DONATE_URL`).
+Adres wsparcia Ko-fi (`https://ko-fi.com/herbaciak`) jest ustawiony w pliku [extension/shared/config.js](extension/shared/config.js) (stała `DONATE_URL`) oraz w [extension/popup/popup.html](extension/popup/popup.html).
 
 ---
 
