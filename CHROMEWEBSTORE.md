@@ -108,7 +108,7 @@ All 3 ready-to-upload **1280×800** 24-bit RGB PNG screenshots (plus the **440×
 ## Privacy Policy
 
 **Privacy Policy URL** [REQUIRED]
-`https://<your-github-username>.github.io/<your-repo>/privacy` *(Host `PRIVACY.md` via GitHub Pages or your website and replace this URL before submitting.)*
+`https://github.com/Herbatniak/RowTuner-for-YouTube/blob/main/PRIVACY.md`
 
 ---
 
@@ -120,16 +120,16 @@ All 3 ready-to-upload **1280×800** 24-bit RGB PNG screenshots (plus the **440×
 ## Developer Info
 
 **Publisher Name** [REQUIRED]
-`<Your Name or Brand>`
+`Herbatniak`
 
 **Contact Email** [REQUIRED]
-`<your-email@example.com>`
+`ksuno123098@gmail.com`
 
 **Support URL / Email** [RECOMMENDED]
-`https://github.com/<your-github-username>/<your-repo>/issues`
+`https://github.com/Herbatniak/RowTuner-for-YouTube/issues`
 
 **Homepage URL** [RECOMMENDED]
-`https://github.com/<your-github-username>/<your-repo>`
+`https://github.com/Herbatniak/RowTuner-for-YouTube`
 
 ---
 

@@ -37,7 +37,7 @@ You have full control over your stored preferences at any time:
 If this privacy policy is updated in the future, the revised version will be posted at this URL with an updated "Last updated" date.
 
 ## Contact
-If you have any questions about this privacy policy, please contact: **[your-email@example.com]**
+If you have any questions about this privacy policy, please contact: ksuno123098@gmail.com
 
 ---
 
