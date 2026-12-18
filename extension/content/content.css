@@ -404,7 +404,9 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[dat
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] #contents,
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"],
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] > #dismissible,
-html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] #contents {
+html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-shorts-shelf="true"] #contents,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-video-grid="true"],
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-grid="true"] {
   transition: none !important;
   animation: none !important;
 }
@@ -419,7 +421,9 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle=
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .more-button,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .less-button,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] ytd-button-renderer.ytd-rich-shelf-renderer,
-html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .ytGridShelfViewModelGridShelfShowMoreButton {
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .ytGridShelfViewModelGridShelfShowMoreButton,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .ytGridShelfViewModelShowMoreButton,
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] .yt-grid-shelf-view-model__show-more-button {
   display: none !important;
 }
 
@@ -430,7 +434,7 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle=
 
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"],
 html[data-rt-active="true"] ytd-browse:not([hidden]) ytd-rich-shelf-renderer[data-rt-video-shelf="true"] > #dismissible,
-html[data-rt-active="true"] ytd-browse:not([hidden]) grid-shelf-view-model[data-rt-video-grid="true"] {
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-video-grid="true"] {
   --ytd-rich-grid-items-per-row: var(--rt-videos-per-row, 5) !important;
   --ytd-rich-grid-item-margin: var(--rt-grid-gap, 16px) !important;
   width: 100% !important;
@@ -449,15 +453,19 @@ html[data-rt-active="true"]
   #contents,
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   .ytGridShelfViewModelGridShelfRow,
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
+  .ytGridShelfViewModelGridShelfRowV2,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  [data-rt-video-grid="true"]
   .yt-grid-shelf-view-model__grid-shelf-row,
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   [data-rt-video-container="true"] {
   display: grid !important;
   grid-template-columns: repeat(var(--rt-videos-per-row, 5), minmax(0, 1fr)) !important;
@@ -472,28 +480,38 @@ html[data-rt-active="true"]
 
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   [data-rt-video-container="true"]
-  > .ytGridShelfViewModelGridShelfRow,
+  .ytGridShelfViewModelGridShelfRow,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  [data-rt-video-grid="true"]
+  [data-rt-video-container="true"]
+  .ytGridShelfViewModelGridShelfRowV2,
+html[data-rt-active="true"]
+  ytd-browse:not([hidden])
+  [data-rt-video-grid="true"]
+  [data-rt-video-container="true"]
+  .yt-grid-shelf-view-model__grid-shelf-row,
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-flattened-row="true"] {
   display: contents !important;
 }
 
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   .ytGridShelfViewModelGridShelfItem,
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   .ytGridShelfViewModelGridShelfItemV2,
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   .ytGridShelfViewModelLockupItem,
 html[data-rt-active="true"]
   ytd-browse:not([hidden])
-  grid-shelf-view-model[data-rt-video-grid="true"]
+  [data-rt-video-grid="true"]
   .yt-grid-shelf-view-model__grid-shelf-item {
   width: 100% !important;
   max-width: none !important;

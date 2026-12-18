@@ -532,6 +532,94 @@
           section.appendChild(gridShelf);
           contents.appendChild(section);
           for (let i = 0; i < 7; i++) contents.appendChild(makeModernVideo(i));
+        } else if (kind === 'hype-watch-together-2026') {
+          history.replaceState({}, '', '/');
+          // Exact regression for BOTH user-reported Home grid-shelf-view-model shelves:
+          // 1) "Najbardziej podbijane filmy w tym tygodniu": rows sit directly beside <yt-shelf-header-layout>,
+          //    starts with 3 items -> expands by appending Row 2 (5 items) + Row 3 (4 items) = 12 items!
+          // 2) "Oglądaj z innymi" (Stations): button-view-model click handler requires button NOT display:none
+          //    when clicked -> expands by appending a nested .expanded-wrapper > .ytGridShelfViewModelGridShelfRow (6 items)!
+          const makeModernCardItem = (id) => {
+            const item = document.createElement('div');
+            item.className = 'ytGridShelfViewModelGridShelfItemV2';
+            const v = makeModernVideo(id);
+            item.appendChild(v.querySelector('yt-lockup-view-model'));
+            return item;
+          };
+
+          // Shelf 1: Hype (direct sibling of yt-shelf-header-layout)
+          const sec1 = document.createElement('ytd-rich-section-renderer');
+          sec1.dataset.testHypeDirect = 'true';
+          const gs1 = document.createElement('grid-shelf-view-model');
+          const hdr1 = document.createElement('yt-shelf-header-layout');
+          hdr1.innerHTML = '<h2>Najbardziej podbijane filmy w tym tygodniu</h2>';
+          gs1.appendChild(hdr1);
+          const r1 = document.createElement('div');
+          r1.className = 'ytGridShelfViewModelGridShelfRow';
+          for (let i = 0; i < 3; i++) r1.appendChild(makeModernCardItem(3000 + i));
+          gs1.appendChild(r1);
+          const bvm1 = document.createElement('button-view-model');
+          bvm1.style.cssText = 'display:flex;justify-content:center;padding:8px 0;';
+          const b1 = document.createElement('button');
+          b1.type = 'button';
+          b1.style.cssText = 'min-width:140px;height:36px;';
+          b1.textContent = 'Pokaż więcej';
+          let exp1 = false;
+          b1.addEventListener('click', () => {
+            if (exp1 || getComputedStyle(b1).display === 'none') return;
+            exp1 = true;
+            const r2 = document.createElement('div');
+            r2.className = 'ytGridShelfViewModelGridShelfRow';
+            for (let i = 0; i < 5; i++) r2.appendChild(makeModernCardItem(3010 + i));
+            const r3 = document.createElement('div');
+            r3.className = 'ytGridShelfViewModelGridShelfRow';
+            for (let i = 0; i < 4; i++) r3.appendChild(makeModernCardItem(3020 + i));
+            gs1.insertBefore(r2, bvm1);
+            gs1.insertBefore(r3, bvm1);
+          });
+          bvm1.appendChild(b1);
+          gs1.appendChild(bvm1);
+          sec1.appendChild(gs1);
+          contents.appendChild(sec1);
+
+          // Shelf 2: "Oglądaj z innymi" (nested expandable row wrapper + visibility-checked button-view-model)
+          const sec2 = document.createElement('ytd-rich-section-renderer');
+          sec2.dataset.testWatchTogether = 'true';
+          const gs2 = document.createElement('grid-shelf-view-model');
+          const hdr2 = document.createElement('yt-shelf-header-layout');
+          hdr2.innerHTML = '<h2>Oglądaj z innymi</h2>';
+          gs2.appendChild(hdr2);
+          const itemsContainer2 = document.createElement('div');
+          itemsContainer2.className = 'ytGridShelfViewModelGridShelfContainer';
+          const r2a = document.createElement('div');
+          r2a.className = 'ytGridShelfViewModelGridShelfRow';
+          for (let i = 0; i < 3; i++) r2a.appendChild(makeModernCardItem(4000 + i));
+          itemsContainer2.appendChild(r2a);
+          gs2.appendChild(itemsContainer2);
+          const bvm2 = document.createElement('button-view-model');
+          bvm2.style.cssText = 'display:flex;justify-content:center;padding:8px 0;';
+          const b2 = document.createElement('button');
+          b2.type = 'button';
+          b2.style.cssText = 'min-width:140px;height:36px;';
+          b2.textContent = 'Pokaż więcej';
+          let exp2 = false;
+          b2.addEventListener('click', () => {
+            if (exp2 || getComputedStyle(b2).display === 'none') return;
+            exp2 = true;
+            const nestedWrap = document.createElement('div');
+            nestedWrap.className = 'expanded-nested-wrapper';
+            const r2b = document.createElement('div');
+            r2b.className = 'ytGridShelfViewModelGridShelfRow';
+            for (let i = 0; i < 6; i++) r2b.appendChild(makeModernCardItem(4010 + i));
+            nestedWrap.appendChild(r2b);
+            itemsContainer2.appendChild(nestedWrap);
+          });
+          bvm2.appendChild(b2);
+          gs2.appendChild(bvm2);
+          sec2.appendChild(gs2);
+          contents.appendChild(sec2);
+
+          for (let i = 0; i < 5; i++) contents.appendChild(makeModernVideo(i));
         } else if (kind === 'music-live-podcasts-2026') {
           history.replaceState({}, '', '/podcasts');
           contents.appendChild(makeSubscriptionsVideoShelf('podcasts-recommended', 3, 3, 7));

@@ -33,6 +33,7 @@
   let pendingTeardownTimer = null;
   let pendingTeardownObserver = null;
   const inertTimers = new WeakMap();
+  const shelfScrollTargets = new WeakMap();
   const mergedItemOrigins = new Map();
 
   const HTML_ATTRS = [
@@ -258,6 +259,7 @@
     }
 
     shelf.setAttribute('data-rt-scroll-host', 'true');
+    shelfScrollTargets.set(shelf, gridEl);
     let prev = shelf.querySelector(':scope > .rt-scroll-prev');
     let next = shelf.querySelector(':scope > .rt-scroll-next');
 
@@ -273,8 +275,10 @@
           prev.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const step = Math.max(200, Math.round(gridEl.clientWidth * 0.8));
-            gridEl.scrollBy({ left: -step, behavior: 'smooth' });
+            const target = shelfScrollTargets.get(shelf);
+            if (!target) return;
+            const step = Math.max(200, Math.round(target.clientWidth * 0.8));
+            target.scrollBy({ left: -step, behavior: 'smooth' });
           });
           shelf.appendChild(prev);
         }
@@ -287,36 +291,38 @@
           next.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            const step = Math.max(200, Math.round(gridEl.clientWidth * 0.8));
-            gridEl.scrollBy({ left: step, behavior: 'smooth' });
+            const target = shelfScrollTargets.get(shelf);
+            if (!target) return;
+            const step = Math.max(200, Math.round(target.clientWidth * 0.8));
+            target.scrollBy({ left: step, behavior: 'smooth' });
           });
           shelf.appendChild(next);
         }
       } finally {
         isMutatingDom = false;
       }
+    }
 
-      if (gridEl.getAttribute('data-rt-scroll-bound') !== 'true') {
-        gridEl.setAttribute('data-rt-scroll-bound', 'true');
-        gridEl.addEventListener(
-          'scroll',
-          () => {
-            updateScrollButtonVisibility(shelf, gridEl);
-          },
-          { passive: true }
-        );
-        // Smooth Shift+wheel horizontal scrolling on Windows (without ever trapping normal vertical scroll!)
-        gridEl.addEventListener(
-          'wheel',
-          (e) => {
-            if (e.shiftKey && Math.abs(e.deltaY) > 0 && gridEl.scrollWidth > gridEl.clientWidth + 2) {
-              e.preventDefault();
-              gridEl.scrollBy({ left: e.deltaY * 1.4, behavior: 'auto' });
-            }
-          },
-          { passive: false }
-        );
-      }
+    if (gridEl.getAttribute('data-rt-scroll-bound') !== 'true') {
+      gridEl.setAttribute('data-rt-scroll-bound', 'true');
+      gridEl.addEventListener(
+        'scroll',
+        () => {
+          updateScrollButtonVisibility(shelf, gridEl);
+        },
+        { passive: true }
+      );
+      // Smooth Shift+wheel horizontal scrolling on Windows (without ever trapping normal vertical scroll!)
+      gridEl.addEventListener(
+        'wheel',
+        (e) => {
+          if (e.shiftKey && Math.abs(e.deltaY) > 0 && gridEl.scrollWidth > gridEl.clientWidth + 2) {
+            e.preventDefault();
+            gridEl.scrollBy({ left: e.deltaY * 1.4, behavior: 'auto' });
+          }
+        },
+        { passive: false }
+      );
     }
 
     updateScrollButtonVisibility(shelf, gridEl);
@@ -667,16 +673,27 @@
     '#show-more-button tp-yt-paper-button',
     'ytd-button-renderer#more-button button',
     '.ytGridShelfViewModelGridShelfShowMoreButton button',
+    '.ytGridShelfViewModelShowMoreButton button',
+    '.yt-grid-shelf-view-model__show-more-button button',
+    '[class*="ShowMore"] button',
+    '[class*="show-more"] button',
     'yt-button-view-model.ytd-rich-shelf-renderer button',
+    'grid-shelf-view-model button-view-model button',
+    'grid-shelf-view-model yt-button-view-model button',
+    'yt-grid-shelf-view-model button-view-model button',
+    'yt-shelf-view-model button-view-model button',
   ].join(', ');
 
   const EXCLUDED_FOOTER_ANCESTORS = [
     'ytd-rich-item-renderer',
+    'yt-lockup-view-model',
+    'ytd-rich-grid-media',
     'ytm-shorts-lockup-view-model',
     'ytm-shorts-lockup-view-model-v2',
     '.ytGridShelfViewModelGridShelfItem',
     '.ytGridShelfViewModelGridShelfItemV2',
     '.ytGridShelfViewModelLockupItem',
+    '[data-rt-shelf-item="true"]',
     '#rich-shelf-header',
     '#shelf-header',
     '#header',
@@ -689,11 +706,19 @@
   function findAllShelfFooterButtons(shelf, gridEl) {
     const scope = shelf.closest('ytd-rich-section-renderer') || shelf;
     const gridRect = gridEl ? gridEl.getBoundingClientRect() : null;
+    // Measure actual card bottom so even if gridEl wraps a footer button, we still detect buttons below cards!
+    let cardsBottom = 0;
+    const cards = shelf.querySelectorAll('ytd-rich-item-renderer, [data-rt-shelf-item="true"], yt-lockup-view-model');
+    for (const card of cards) {
+      const cr = card.getBoundingClientRect();
+      if (cr.height > 20 && cr.bottom > cardsBottom) {
+        cardsBottom = cr.bottom;
+      }
+    }
     const candidates = scope.querySelectorAll('button, tp-yt-paper-button, [role="button"]');
     const matched = [];
     for (const btn of candidates) {
       if (btn.classList.contains('rt-scroll-btn')) continue;
-      if (gridEl && gridEl.contains(btn)) continue;
       if (btn.tagName === 'A' || btn.hasAttribute('href') || btn.closest('a[href]')) continue;
       if (btn.closest(EXCLUDED_FOOTER_ANCESTORS)) continue;
       if (btn.getAttribute('aria-haspopup') === 'true') continue;
@@ -702,7 +727,9 @@
       if (rect.width < 40 || rect.height < 16) continue;
       const matchesKnown = btn.matches(SHOW_MORE_BTN_SELECTOR);
       const isBelowGrid = Boolean(gridRect && gridRect.height > 0 && rect.top >= gridRect.bottom - 24);
-      if (matchesKnown || isBelowGrid) {
+      const isBelowCards = Boolean(cardsBottom > 0 && rect.top >= cardsBottom - 24);
+      if (gridEl && gridEl.contains(btn) && !matchesKnown && !isBelowCards) continue;
+      if (matchesKnown || isBelowGrid || isBelowCards) {
         matched.push(btn);
       }
     }
@@ -804,10 +831,11 @@
     const savedX = window.scrollX;
     const savedY = window.scrollY;
 
-    // PRE-LOCK horizontal 1-row layout & hide bottom toggle BEFORE clicking so newly stamped
-    // cards flow purely sideways with ZERO vertical wrap-and-snap animation!
+    // PRE-LOCK horizontal 1-row layout & mark footer wrappers BEFORE clicking,
+    // but keep the button displayed & non-inert during the synchronous click dispatch so
+    // modern Wiz/ViewModel click handlers (e.g. grid-shelf-view-model) never ignore the click!
     applyInlineShelfGrid(gridEl, desiredCols, rowGapVar, true);
-    setShelfToggleHidden(shelf, gridEl, true);
+    markShelfFooterWrapper(shelf, gridEl);
     shelf.setAttribute('data-rt-expanding-until', String(Date.now() + 900));
 
     shelf.setAttribute('data-rt-auto-expand-tries', String(tries + 1));
@@ -816,8 +844,11 @@
       shelf.setAttribute('data-rt-auto-expanded', 'true');
     }
 
+    const btnInsideGrid = Boolean(gridEl && gridEl.contains(btn));
     // Block YouTube's async .focus() inside gridEl via HTML inert BEFORE Chrome can scroll 1 pixel!
-    temporarilyInert(gridEl, 380);
+    if (!btnInsideGrid) {
+      temporarilyInert(gridEl, 380);
+    }
 
     // Only activate scrollLock when user has not recently scrolled (never fight wheel momentum!)
     if (Date.now() - lastUserInputAt > 400) {
@@ -826,6 +857,11 @@
 
     // Dispatch MouseEvent('click') instead of btn.click() so Chrome does NOT focus-scroll the page down!
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window }));
+    // Hide the footer toggle immediately on the same synchronous tick (0 paint frames of flash!)
+    setShelfToggleHidden(shelf, gridEl, true);
+    if (btnInsideGrid) {
+      temporarilyInert(gridEl, 380);
+    }
     const scope = shelf.closest('ytd-rich-section-renderer') || shelf;
     scope.querySelectorAll('[data-rt-shelf-footer="true"]').forEach((footerWrapper) => {
       temporarilyInert(footerWrapper, 380);
@@ -974,7 +1010,8 @@
   const NON_VIDEO_SHELF_SELECTOR =
     'ytd-backstage-post-thread-renderer, ytd-post-renderer, [is-post], ytd-mini-game-card-view-model, ytd-game-card-view-model, [is-game-card], [is-mini-game-card], a[href^="/playables"]';
 
-  const VIDEO_CARD_SELECTOR = 'yt-lockup-view-model, ytd-rich-grid-media, a[href*="/watch"]';
+  const VIDEO_CARD_SELECTOR =
+    'yt-lockup-view-model, ytd-rich-grid-media, ytd-grid-video-renderer, ytd-grid-playlist-renderer, ytd-radio-renderer, a[href*="/watch"], a[href*="/playlist"]';
 
   function countVideoItemsBetweenSections(sectionA, sectionB) {
     if (!sectionA || !sectionB || sectionA === sectionB) return Infinity;
@@ -1112,8 +1149,10 @@
       await applyShortsShelfLayout(shelf, gridEl, rawItems, effectiveVideos, effectiveShorts, containerWidth, expanded, gen);
     }
 
-    // Manage modern grid-shelf-view-model Shorts shelves (Item, ItemV2, LockupItem, single-row & multi-row)
-    const allModernShelves = Array.from(browse.querySelectorAll('grid-shelf-view-model'));
+    // Manage modern grid-shelf-view-model (and any 2026 ViewModel shelf variants)
+    const allModernShelves = Array.from(
+      browse.querySelectorAll('grid-shelf-view-model, yt-grid-shelf-view-model, yt-shelf-view-model')
+    );
     const modernShortsList = allModernShelves.filter(
       (el) =>
         el.getAttribute('data-rt-merged-empty') === 'true' ||
@@ -1125,25 +1164,77 @@
       '.ytGridShelfViewModelGridShelfRow, .ytGridShelfViewModelGridShelfRowV2, .yt-grid-shelf-view-model__grid-shelf-row, [class*="GridShelfRow"]';
     const MODERN_ITEM_SELECTOR =
       '.ytGridShelfViewModelGridShelfItem, .ytGridShelfViewModelGridShelfItemV2, .ytGridShelfViewModelLockupItem, .yt-grid-shelf-view-model__grid-shelf-item, [class*="GridShelfItem"], [class*="GridShelfLockupItem"]';
+    const SHELF_HEADER_SELECTOR = 'yt-shelf-header-layout, #rich-shelf-header, #shelf-header, #header, h2';
+
+    const findLowestCommonAncestor = (nodes, boundary) => {
+      if (!nodes || nodes.length === 0) return null;
+      let ancestor = nodes[0].parentElement;
+      while (ancestor && ancestor !== boundary) {
+        if (nodes.every((n) => ancestor.contains(n))) {
+          return ancestor;
+        }
+        ancestor = ancestor.parentElement;
+      }
+      return boundary;
+    };
 
     const getModernGridAndItems = (shelf, cardSelector, containerAttr) => {
-      const rows = Array.from(shelf.querySelectorAll(MODERN_ROW_SELECTOR));
+      const rows = Array.from(shelf.querySelectorAll(MODERN_ROW_SELECTOR)).filter(
+        (r) => r.getAttribute('data-rt-merged-empty') !== 'true'
+      );
       let gridEl = rows[0] || null;
-      if (rows.length > 1 && rows[0].parentElement) {
-        const container = rows[0].parentElement;
-        container.setAttribute(containerAttr, 'true');
-        for (const row of rows) {
-          // Clear any stale inline display:grid set when rows.length was 1 so display:contents works!
-          if (row.hasAttribute('data-rt-inline-shelf-grid')) {
-            clearInlineShelfGrid(row);
+      if (rows.length > 1) {
+        const lca = findLowestCommonAncestor(rows, shelf);
+        const lcaHasHeader = Boolean(lca && lca.querySelector(SHELF_HEADER_SELECTOR));
+        if (lca && lca !== shelf && !lcaHasHeader) {
+          // Pure rows wrapper: flatten every row AND any intermediate wrapper div into display:contents
+          lca.setAttribute(containerAttr, 'true');
+          for (const row of rows) {
+            if (row.hasAttribute('data-rt-inline-shelf-grid')) {
+              clearInlineShelfGrid(row);
+            }
+            let cur = row;
+            while (cur && cur !== lca) {
+              if (cur.hasAttribute('data-rt-inline-shelf-grid')) {
+                clearInlineShelfGrid(cur);
+              }
+              cur.setAttribute('data-rt-flattened-row', 'true');
+              cur.style.setProperty('display', 'contents', 'important');
+              cur = cur.parentElement;
+            }
           }
-          row.setAttribute('data-rt-flattened-row', 'true');
-          row.style.setProperty('display', 'contents', 'important');
+          gridEl = lca;
+        } else if (rows[0]) {
+          // Rows sit directly alongside the shelf header (or in disjoint wrappers):
+          // reversibly consolidate items from rows[1..N] into rows[0] so header stays untouched
+          // and all cards flow in ONE single uniform horizontal strip!
+          isMutatingDom = true;
+          try {
+            for (let i = 1; i < rows.length; i += 1) {
+              const donorRow = rows[i];
+              const childrenToMove = Array.from(donorRow.children).filter(
+                (child) => child.matches(cardSelector) || Boolean(child.querySelector(cardSelector))
+              );
+              for (const item of childrenToMove) {
+                if (!mergedItemOrigins.has(item)) {
+                  mergedItemOrigins.set(item, item.parentElement);
+                }
+                item.setAttribute('data-rt-merged-short', 'true');
+                rows[0].appendChild(item);
+              }
+              if (donorRow.children.length === 0) {
+                donorRow.setAttribute('data-rt-merged-empty', 'true');
+              }
+            }
+          } finally {
+            isMutatingDom = false;
+          }
+          gridEl = rows[0];
         }
-        gridEl = container;
       }
       let rawItems = [];
       for (const row of rows) {
+        if (row.getAttribute('data-rt-merged-empty') === 'true') continue;
         for (const child of row.children) {
           if (child.matches(cardSelector) || child.querySelector(cardSelector)) {
             rawItems.push(child);
@@ -1440,6 +1531,8 @@
     'YTD-RICH-SHELF-RENDERER',
     'YTD-RICH-ITEM-RENDERER',
     'GRID-SHELF-VIEW-MODEL',
+    'YT-GRID-SHELF-VIEW-MODEL',
+    'YT-SHELF-VIEW-MODEL',
     'YTD-AD-SLOT-RENDERER',
     'YT-LOCKUP-VIEW-MODEL',
     'YTD-RICH-GRID-MEDIA',
@@ -1450,6 +1543,7 @@
   const SHELF_FOOTER_BUTTON_TAGS = new Set([
     'YTD-BUTTON-RENDERER',
     'YT-BUTTON-VIEW-MODEL',
+    'BUTTON-VIEW-MODEL',
     'YT-BUTTON-SHAPE',
     'BUTTON',
   ]);
@@ -1457,17 +1551,26 @@
   function isRelevantAddedNode(node) {
     if (!node || node.nodeType !== 1) return false;
     if (RELEVANT_MUTATION_TAGS.has(node.tagName)) return true;
+    const cls = typeof node.className === 'string' ? node.className : '';
+    if (cls.includes('GridShelfRow') || cls.includes('GridShelfItem') || cls.includes('grid-shelf-row')) {
+      return true;
+    }
     if (
       node.closest &&
       node.closest('[data-rt-video-shelf="true"], [data-rt-shorts-shelf="true"], [data-rt-video-grid="true"], [data-rt-shorts-grid="true"]') &&
       (SHELF_FOOTER_BUTTON_TAGS.has(node.tagName) ||
-        Boolean(node.querySelector && node.querySelector('button, tp-yt-paper-button, [role="button"]')))
+        Boolean(
+          node.querySelector &&
+            node.querySelector('button, tp-yt-paper-button, [role="button"], yt-lockup-view-model, ytd-rich-grid-media, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2')
+        ))
     ) {
       return true;
     }
     return Boolean(
       node.querySelector &&
-        node.querySelector('ytd-rich-item-renderer, ytd-rich-shelf-renderer, grid-shelf-view-model, ytd-rich-grid-renderer')
+        node.querySelector(
+          'ytd-rich-item-renderer, ytd-rich-shelf-renderer, grid-shelf-view-model, yt-grid-shelf-view-model, ytd-rich-grid-renderer, yt-lockup-view-model'
+        )
     );
   }
 
@@ -1533,6 +1636,25 @@
     window.addEventListener('wheel', onUserScrollInput, { passive: true });
     window.addEventListener('touchstart', onUserScrollInput, { passive: true });
     window.addEventListener('pointerdown', onUserScrollInput, { passive: true });
+    // Safety net: if a user manually clicks any "Show more" / expand button inside a shelf
+    // (even when YouTube expands via hidden-attribute toggle instead of DOM insertion),
+    // immediately re-sync so newly revealed rows flatten cleanly into 1 horizontal strip!
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!e.isTrusted) return;
+        const target = e.target;
+        if (!target || typeof target.closest !== 'function') return;
+        const clickedBtn = target.closest('button, tp-yt-paper-button, [role="button"]');
+        if (!clickedBtn || clickedBtn.classList.contains('rt-scroll-btn')) return;
+        if (clickedBtn.closest('a[href], ytd-rich-item-renderer, yt-lockup-view-model, #menu, ytd-menu-renderer')) return;
+        if (clickedBtn.closest('grid-shelf-view-model, yt-grid-shelf-view-model, yt-shelf-view-model, ytd-rich-shelf-renderer')) {
+          setTimeout(() => scheduleSync(false), 80);
+          setTimeout(() => scheduleSync(false), 360);
+        }
+      },
+      { passive: true, capture: true }
+    );
     window.addEventListener(
       'keydown',
       (e) => {

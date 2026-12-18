@@ -786,6 +786,81 @@ async function runTests() {
     console.log(`PASS [E2E] Hype multi-row expand: 9/9 uniform cards (${Math.round(hypeCheck.maxW)}px, gap=${Math.round(hypeCheck.gap01)}px), 0 giant 2-col row verified`);
 
     // -----------------------------------------------------------------------
+    // 2f-2. Home grid-shelf-view-model Regression ("Najbardziej podbijane" + "Oglądaj z innymi")
+    //       Verifies click-before-hide auto-expand, direct-child-with-header consolidation,
+    //       nested expandable wrapper flattening, hidden footers, and live scroll button targets!
+    // -----------------------------------------------------------------------
+    await cdp.eval(`window.__rtMountScenario('hype-watch-together-2026')`);
+    await cdp.eval(`window.__rtSetSettings({
+      enabled: true,
+      videosPerRow: 5,
+      shortsPerRow: 8,
+      syncShortsWithVideos: true,
+      forceExactColumns: false,
+      applyHome: true,
+      applySubscriptions: true,
+      applyChannel: true,
+      hideAvatar: false,
+      showFullTitle: true,
+      fontScale: 100,
+      compactLayout: false,
+      hideShorts: false,
+      hidePosts: false,
+      hidePlayables: false,
+      language: 'pl'
+    })`);
+    await new Promise((r) => setTimeout(r, 450));
+    await waitFrames(cdp, 12);
+
+    const modernShelvesCheck = await cdp.eval(`(() => {
+      const contents = document.querySelector('ytd-browse:not([hidden]) ytd-rich-grid-renderer > #contents');
+      const mainVidW = contents.querySelector(':scope > ytd-rich-item-renderer[data-vid="0"]').getBoundingClientRect().width;
+      const inspect = (sel) => {
+        const sec = contents.querySelector(sel);
+        const items = Array.from(sec.querySelectorAll('.ytGridShelfViewModelGridShelfItemV2'))
+          .filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20)
+          .map(el => el.getBoundingClientRect())
+          .sort((a, b) => a.left - b.left);
+        const tops = items.map(r => Math.round(r.top));
+        const uniqueRows = new Set(tops.map(t => Math.round(t / 20))).size;
+        const widths = items.map(r => r.width);
+        const footer = sec.querySelector('button-view-model');
+        const grid = sec.querySelector('[data-rt-inline-shelf-grid="true"]');
+        return {
+          count: items.length,
+          uniqueRows,
+          minW: Math.min(...widths),
+          maxW: Math.max(...widths),
+          footerHidden: footer ? getComputedStyle(footer).display === 'none' : false,
+          scrollable: grid ? grid.scrollWidth > grid.clientWidth + 2 : false,
+        };
+      };
+      return {
+        mainVidW,
+        hype: inspect('[data-test-hype-direct="true"]'),
+        watchTogether: inspect('[data-test-watch-together="true"]'),
+      };
+    })()`);
+    assert.equal(modernShelvesCheck.hype.count, 12, `Hype shelf must auto-expand 3->12 items (got ${modernShelvesCheck.hype.count})`);
+    assert.equal(modernShelvesCheck.hype.uniqueRows, 1, `Hype 12 items must sit in 1 single horizontal row (got ${modernShelvesCheck.hype.uniqueRows} rows)`);
+    assert.ok(Math.abs(modernShelvesCheck.hype.maxW - modernShelvesCheck.mainVidW) <= 2, 'Hype cards must match main feed width');
+    assert.equal(modernShelvesCheck.hype.footerHidden, true, 'Hype Show More footer must be hidden');
+    assert.equal(modernShelvesCheck.hype.scrollable, true, 'Hype shelf must be horizontally scrollable');
+
+    assert.equal(modernShelvesCheck.watchTogether.count, 9, `Watch Together shelf must auto-expand 3->9 items (got ${modernShelvesCheck.watchTogether.count})`);
+    assert.equal(modernShelvesCheck.watchTogether.uniqueRows, 1, `Watch Together 9 items must flatten into 1 row across nested wrapper (got ${modernShelvesCheck.watchTogether.uniqueRows} rows)`);
+    assert.ok(Math.abs(modernShelvesCheck.watchTogether.maxW - modernShelvesCheck.mainVidW) <= 2, 'Watch Together cards must match main feed width');
+    assert.equal(modernShelvesCheck.watchTogether.footerHidden, true, 'Watch Together Show More footer must be hidden');
+    assert.equal(modernShelvesCheck.watchTogether.scrollable, true, 'Watch Together shelf must be horizontally scrollable');
+
+    // Verify .rt-scroll-next actually scrolls Watch Together even after gridEl switched rows[0] -> lca!
+    await cdp.eval(`document.querySelector('[data-test-watch-together="true"] .rt-scroll-next').click()`);
+    await new Promise((r) => setTimeout(r, 350));
+    const wtScrollLeft = await cdp.eval(`document.querySelector('[data-test-watch-together="true"] [data-rt-inline-shelf-grid="true"]').scrollLeft`);
+    assert.ok(wtScrollLeft > 100, `Watch Together .rt-scroll-next must scroll active container (got ${wtScrollLeft})`);
+    console.log(`PASS [E2E] Home Hype (3->12) & Watch Together (3->9): auto-expanded into 1-row uniform scrollable strips (scrollLeft=${Math.round(wtScrollLeft)}), 0 Show More footers verified`);
+
+    // -----------------------------------------------------------------------
     // 2g. Fast /shorts -> Home SPA Transition Regression
     //     Reproduces #contents having offsetWidth === 0 for 1 frame while ytd-rich-grid-renderer is visible!
     // -----------------------------------------------------------------------
