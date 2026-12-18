@@ -13,6 +13,9 @@
   let lastObservedWidth = 0;
   let resizeObserver = null;
   let mutationObserver = null;
+  let shelfIntersectionObserver = null;
+  const observedExpandShelves = new WeakSet();
+  let lastScrollExpandRun = 0;
   let lastPathname = location.pathname;
   let autoLoadKey = '';
   let autoLoadAttempts = 0;
@@ -381,6 +384,9 @@
       document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
         el.removeAttribute('data-rt-hide-shelf-toggle');
       });
+      document.querySelectorAll('[data-rt-will-expand]').forEach((el) => {
+        el.removeAttribute('data-rt-will-expand');
+      });
       document.querySelectorAll('[data-rt-shelf-footer]').forEach((el) => {
         el.removeAttribute('data-rt-shelf-footer');
       });
@@ -723,13 +729,14 @@
       if (btn.closest(EXCLUDED_FOOTER_ANCESTORS)) continue;
       if (btn.getAttribute('aria-haspopup') === 'true') continue;
       if (btn.hasAttribute('hidden') || btn.closest('[hidden]')) continue;
+      const isMarkedFooter = Boolean(btn.closest('[data-rt-shelf-footer="true"]'));
       const rect = btn.getBoundingClientRect();
-      if (rect.width < 40 || rect.height < 16) continue;
+      if (!isMarkedFooter && (rect.width < 40 || rect.height < 16)) continue;
       const matchesKnown = btn.matches(SHOW_MORE_BTN_SELECTOR);
       const isBelowGrid = Boolean(gridRect && gridRect.height > 0 && rect.top >= gridRect.bottom - 24);
       const isBelowCards = Boolean(cardsBottom > 0 && rect.top >= cardsBottom - 24);
-      if (gridEl && gridEl.contains(btn) && !matchesKnown && !isBelowCards) continue;
-      if (matchesKnown || isBelowGrid || isBelowCards) {
+      if (gridEl && gridEl.contains(btn) && !isMarkedFooter && !matchesKnown && !isBelowCards) continue;
+      if (isMarkedFooter || matchesKnown || isBelowGrid || isBelowCards) {
         matched.push(btn);
       }
     }
@@ -783,7 +790,7 @@
   }
 
   function activateScrollLock(shelf, x, y) {
-    scrollLock = { x, y, until: Date.now() + 650 };
+    scrollLock = { x, y, until: Date.now() + 280 };
     const enforce = () => {
       if (!scrollLock || Date.now() >= scrollLock.until) {
         scrollLock = null;
@@ -802,37 +809,91 @@
       enforce();
       requestAnimationFrame(enforce);
     });
-    setTimeout(enforce, 120);
-    setTimeout(enforce, 300);
+    setTimeout(enforce, 100);
+    setTimeout(enforce, 220);
+  }
+
+  function setShelfWillExpand(shelf, gridEl, willExpand) {
+    const section = shelf.closest('ytd-rich-section-renderer');
+    if (willExpand) {
+      markShelfFooterWrapper(shelf, gridEl);
+      if (shelf.getAttribute('data-rt-will-expand') !== 'true') {
+        shelf.setAttribute('data-rt-will-expand', 'true');
+      }
+      if (section && section.getAttribute('data-rt-will-expand') !== 'true') {
+        section.setAttribute('data-rt-will-expand', 'true');
+      }
+      observeExpandShelf(shelf);
+    } else {
+      shelf.removeAttribute('data-rt-will-expand');
+      if (section) section.removeAttribute('data-rt-will-expand');
+    }
+  }
+
+  function observeExpandShelf(shelf) {
+    if (!shelf || typeof IntersectionObserver === 'undefined') return;
+    if (!shelfIntersectionObserver) {
+      shelfIntersectionObserver = new IntersectionObserver(
+        (entries) => {
+          if (window.scrollY <= 40) return;
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              const el = entry.target;
+              if (el.getAttribute('data-rt-auto-expanded') !== 'true') {
+                scheduleSync(false);
+                return;
+              }
+            }
+          }
+        },
+        { rootMargin: '200px 0px 900px 0px', threshold: 0 }
+      );
+    }
+    if (!observedExpandShelves.has(shelf)) {
+      observedExpandShelves.add(shelf);
+      shelfIntersectionObserver.observe(shelf);
+    }
   }
 
   function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false, rowGapVar = '--rt-grid-gap') {
-    if (populatedCount >= desiredCols) return false;
+    if (populatedCount >= desiredCols) {
+      setShelfWillExpand(shelf, gridEl, false);
+      return false;
+    }
     const tries = Number(shelf.getAttribute('data-rt-auto-expand-tries') || '0');
-    if (tries >= 2) return false;
+    if (tries >= 2) {
+      setShelfWillExpand(shelf, gridEl, false);
+      return false;
+    }
     const lastTs = Number(shelf.getAttribute('data-rt-expand-ts') || '0');
     if (tries === 1 && Date.now() - lastTs < 1500) return false;
 
+    const btn = findShelfFooterButton(shelf, gridEl);
+    if (!btn || btn.getAttribute('aria-expanded') === 'true') {
+      setShelfWillExpand(shelf, gridEl, false);
+      return false;
+    }
+
+    // Visually collapse the redundant "Show more" bar to 0px/opacity:0 immediately (keeping
+    // display intact so clicks work!) so users NEVER see it flash even during instant scrollbar jumps!
+    setShelfWillExpand(shelf, gridEl, true);
+
     if (requireNearViewport) {
       const hasScrolled = window.scrollY > 40;
-      const inputCooldown = hasScrolled ? 90 : 260;
       const maxPerSync = hasScrolled ? 4 : 2;
-      const expandCooldown = hasScrolled ? 100 : 350;
-      const bottomLookahead = hasScrolled ? window.innerHeight + 650 : window.innerHeight - 100;
-      if (Date.now() - lastUserInputAt < inputCooldown) return false;
+      const expandCooldown = hasScrolled ? 80 : 350;
+      const bottomLookahead = hasScrolled ? window.innerHeight + 900 : window.innerHeight - 100;
+      // Only gate on lastUserInputAt at top of page; during scrolling, inert + pre-locked 1-row grid
+      // keeps scrollY rock-steady without blocking continuous slow/fast wheel scrolling!
+      if (!hasScrolled && Date.now() - lastUserInputAt < 260) return false;
       if (expandedThisSync >= maxPerSync) return false;
       if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < expandCooldown) return false;
       const rect = shelf.getBoundingClientRect();
       // Require hydrated shelf height (>=180px) so skeleton shelves during document_start never cascade.
-      // Once the user starts scrolling (scrollY > 40), pre-expand up to 650px below the fold so
-      // Music / Live / Podcasts shelves are already expanded before scrolling into view!
-      if (rect.height < 180 || rect.top > bottomLookahead || rect.bottom < 40) {
+      if (rect.height < 180 || rect.top > bottomLookahead || rect.bottom < -40) {
         return false;
       }
     }
-    const btn = findShelfFooterButton(shelf, gridEl);
-    if (!btn) return false;
-    if (btn.getAttribute('aria-expanded') === 'true') return false;
 
     const savedX = window.scrollX;
     const savedY = window.scrollY;
@@ -1064,12 +1125,17 @@
       for (let j = i + 1; j < shelves.length; j += 1) {
         const donorShelf = shelves[j];
         const donorSection = donorShelf.closest('ytd-rich-section-renderer');
-        if (!donorSection || donorSection.getAttribute('data-rt-merged-empty') === 'true') continue;
-        if (donorShelf.getAttribute('data-rt-merged-empty') === 'true') continue;
+        if (!donorSection) continue;
 
         const donorGrid = getGridEl(donorShelf);
         const donorItems = getPopulatedItems(donorShelf);
         if (!donorGrid || donorItems.length === 0) continue;
+
+        // If Polymer dom-repeat recaptured previously merged Shorts back into a hidden donor shelf,
+        // ALWAYS re-claim them back into targetGrid so Shorts never vanish back to 5!
+        const alreadyMergedDonor =
+          donorSection.getAttribute('data-rt-merged-empty') === 'true' ||
+          donorShelf.getAttribute('data-rt-merged-empty') === 'true';
 
         const itemsBetween = countVideoItemsBetweenSections(targetSection, donorSection);
         const s1Rect = targetSection.getBoundingClientRect();
@@ -1077,7 +1143,7 @@
         const visuallyAdjacent =
           s1Rect.height > 0 && s2Rect.height > 0 && Math.abs(s2Rect.top - s1Rect.bottom) <= 60;
 
-        if ((currentCount < effectiveShorts && itemsBetween <= 40) || visuallyAdjacent) {
+        if (alreadyMergedDonor || (currentCount < effectiveShorts && itemsBetween <= 40) || visuallyAdjacent) {
           isMutatingDom = true;
           try {
             for (const item of donorItems) {
@@ -1095,7 +1161,7 @@
           currentCount += donorItems.length;
         }
 
-        if (currentCount >= effectiveShorts && !visuallyAdjacent) {
+        if (currentCount >= effectiveShorts && !visuallyAdjacent && !alreadyMergedDonor) {
           break;
         }
       }
@@ -1387,8 +1453,9 @@
 
     autoLoadAttempts += 1;
     lastAutoLoadTs = now;
+    // Dispatch scroll only (NEVER synthetic window resize, which causes YouTube Polymer
+    // to re-stamp ytd-rich-shelf-renderer Shorts shelves back to 5 items!)
     window.dispatchEvent(new Event('scroll'));
-    window.dispatchEvent(new Event('resize'));
   }
 
   function attachResizeObserver(container) {
@@ -1605,7 +1672,7 @@
     mutationCoalesceTimer = setTimeout(() => {
       mutationCoalesceTimer = null;
       scheduleSync(withAdRecheck);
-    }, 50);
+    }, 16);
   }
 
   function startObservers() {
@@ -1618,13 +1685,25 @@
         return;
       }
       for (const m of mutations) {
-        if (m.type === 'childList' && m.addedNodes.length > 0) {
-          for (const added of m.addedNodes) {
-            if (isRelevantAddedNode(added)) {
-              const isHome = GridMath.detectYouTubePage(lastPathname) === 'home';
-              scheduleMutationSync(isHome);
-              return;
+        if (m.type === 'childList') {
+          if (m.addedNodes.length > 0) {
+            for (const added of m.addedNodes) {
+              if (isRelevantAddedNode(added)) {
+                const isHome = GridMath.detectYouTubePage(lastPathname) === 'home';
+                scheduleMutationSync(isHome);
+                return;
+              }
             }
+          }
+          if (
+            m.removedNodes.length > 0 &&
+            m.target &&
+            m.target.closest &&
+            m.target.closest('[data-rt-shorts-shelf="true"], [data-rt-shorts-grid="true"]')
+          ) {
+            // Polymer dom-repeat yanked merged Shorts out of targetGrid — re-sync & re-claim immediately!
+            scheduleMutationSync(false);
+            return;
           }
         }
       }
@@ -1699,23 +1778,31 @@
           }
           scrollLock = null;
         }
-        // Fast 100ms debounce so Music / Live / Podcasts shelves pre-expand seamlessly
-        // (including 650px lookahead below the viewport) even during rapid scrolling!
-        if (scrollExpandTimer) clearTimeout(scrollExpandTimer);
-        scrollExpandTimer = setTimeout(() => {
-          scrollExpandTimer = null;
-          const lookahead = window.scrollY > 40 ? window.innerHeight + 650 : window.innerHeight - 100;
+        // Leading + trailing 120ms throttle (NEVER starved during continuous slow/fast wheel scroll
+        // or scrollbar drag!) with 900px below-the-fold lookahead so shelves expand before entering view.
+        const triggerScrollExpand = () => {
+          lastScrollExpandRun = Date.now();
+          const lookahead = window.scrollY > 40 ? window.innerHeight + 900 : window.innerHeight - 100;
           const candidates = document.querySelectorAll(
             '[data-rt-video-shelf="true"]:not([data-rt-auto-expanded="true"]), [data-rt-video-grid="true"]:not([data-rt-auto-expanded="true"])'
           );
           for (const el of candidates) {
             const r = el.getBoundingClientRect();
-            if (r.height >= 180 && r.top <= lookahead && r.bottom > 40) {
+            if (r.height >= 180 && r.top <= lookahead && r.bottom > -40) {
               scheduleSync(false);
               return;
             }
           }
-        }, 100);
+        };
+        const now = Date.now();
+        if (window.scrollY > 40 && now - lastScrollExpandRun >= 120) {
+          triggerScrollExpand();
+        }
+        if (scrollExpandTimer) clearTimeout(scrollExpandTimer);
+        scrollExpandTimer = setTimeout(() => {
+          scrollExpandTimer = null;
+          triggerScrollExpand();
+        }, 120);
       },
       { passive: true }
     );

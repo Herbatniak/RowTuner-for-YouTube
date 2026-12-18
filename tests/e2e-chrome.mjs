@@ -689,6 +689,23 @@ async function runTests() {
     assert.equal(podCheck.scrollable, true, 'Podcasts shelf must be horizontally scrollable');
     assert.equal(podCheck.footerHidden, true, 'Podcasts bottom "Pokaż mniej" bar must be hidden');
     assert.equal(podCheck.offscreenCount, 3, `Offscreen shelf far below fold must NOT cascade-expand prematurely (got ${podCheck.offscreenCount})`);
+    // Offscreen shelf queued for auto-expand MUST already have its "Pokaż więcej" bar collapsed to 0px/opacity:0
+    // so dragging the scrollbar straight down NEVER flashes "Pokaż więcej" — and scrolling to it MUST expand 3->10!
+    const offscreenFooterCollapsed = await cdp.eval(`(() => {
+      const f = document.querySelector('[data-test-video-shelf="podcasts-offscreen"] .yt-shelf-expand-footer');
+      if (!f) return null;
+      const cs = getComputedStyle(f);
+      return { height: f.getBoundingClientRect().height, opacity: cs.opacity };
+    })()`);
+    assert.equal(offscreenFooterCollapsed.height, 0, `Offscreen queued footer must be 0px tall (got ${offscreenFooterCollapsed.height}px)`);
+    assert.equal(offscreenFooterCollapsed.opacity, '0', 'Offscreen queued footer must have opacity: 0');
+    await cdp.eval(`window.scrollTo(0, 1400)`);
+    await new Promise((r) => setTimeout(r, 450));
+    await waitFrames(cdp, 8);
+    const offscreenAfterScroll = await cdp.eval(`document.querySelectorAll('[data-test-video-shelf="podcasts-offscreen"] ytd-rich-item-renderer').length`);
+    assert.equal(offscreenAfterScroll, 10, `Offscreen shelf MUST auto-expand 3->10 once scrolled into view (got ${offscreenAfterScroll})`);
+    await cdp.eval(`window.scrollTo(0, 0)`);
+    await waitFrames(cdp, 4);
     await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] .rt-scroll-next').click()`);
     await new Promise((r) => setTimeout(r, 350));
     const podScrollLeft = await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] [data-rt-inline-shelf-grid="true"]').scrollLeft`);
@@ -1005,6 +1022,23 @@ async function runTests() {
       assert.ok(realHome.row1Span >= 0.99, `Real Home cols=${cols}: Row 1 must span >=99% width (got ${realHome.row1Span})`);
       assert.ok(realHome.belowSpan >= 0.99, `Real Home cols=${cols}: Row below Shorts must span >=99% width (got ${realHome.belowSpan})`);
       assert.equal(realHome.s1ItemCount, 10, `Real Home cols=${cols}: merged Shorts shelf must keep all 10 Shorts (0 hidden, got ${realHome.s1ItemCount})`);
+      if (cols === 6) {
+        // Simulate YouTube Polymer dom-repeat yanking 5 merged Shorts back into the hidden donor shelf:
+        // RowTuner MUST detect removedNodes and re-claim all 10 Shorts automatically!
+        await cdp.eval(`(() => {
+          const shelves = Array.from(document.querySelectorAll('ytd-rich-section-renderer[data-test-shelf="shorts-real-2026"]'));
+          const donorGrid = shelves[1].querySelector('#contents');
+          const moved = Array.from(shelves[0].querySelectorAll('[data-rt-merged-short="true"]'));
+          for (const el of moved) donorGrid.appendChild(el);
+        })()`);
+        await new Promise((r) => setTimeout(r, 150));
+        await waitFrames(cdp, 8);
+        const reclaimedCount = await cdp.eval(`(() => {
+          const s0 = document.querySelectorAll('ytd-rich-section-renderer[data-test-shelf="shorts-real-2026"]')[0];
+          return Array.from(s0.querySelectorAll('ytd-rich-item-renderer')).filter(el => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 20).length;
+        })()`);
+        assert.equal(reclaimedCount, 10, `RowTuner must immediately re-claim Polymer-recaptured Shorts back to 10 (got ${reclaimedCount})`);
+      }
       assert.equal(realHome.s1InViewCount, expectedInView, `Real Home cols=${cols}: ${expectedInView} Shorts must fill viewport width (got ${realHome.s1InViewCount})`);
       if (expectedInView < 10) {
         assert.equal(realHome.s1Scrollable, true, `Real Home cols=${cols}: extra Shorts must be scrollable horizontally`);
