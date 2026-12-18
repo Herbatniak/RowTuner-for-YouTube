@@ -374,7 +374,7 @@
       document.querySelectorAll('[data-rt-shelf-item]').forEach((el) => {
         el.removeAttribute('data-rt-shelf-item');
       });
-      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until], [data-rt-expanding-active], [data-rt-expand-base-count], [data-rt-expanded-by-rt]').forEach((el) => {
+      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until], [data-rt-expanding-active], [data-rt-expand-base-count], [data-rt-expanded-by-rt], [data-rt-queued-expand]').forEach((el) => {
         const gt = expandingGuardTimers.get(el);
         if (gt) clearTimeout(gt);
         expandingGuardTimers.delete(el);
@@ -385,6 +385,7 @@
         el.removeAttribute('data-rt-expanding-active');
         el.removeAttribute('data-rt-expand-base-count');
         el.removeAttribute('data-rt-expanded-by-rt');
+        el.removeAttribute('data-rt-queued-expand');
       });
       document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
         el.removeAttribute('data-rt-hide-shelf-toggle');
@@ -572,7 +573,6 @@
   function isShelfExpanded(shelfEl) {
     if (!shelfEl) return false;
     if (shelfEl.hasAttribute('is-expanded')) return true;
-    if (shelfEl.getAttribute('data-rt-expanded-by-rt') === 'true') return true;
     if (shelfEl.querySelector('#less-button:not([hidden]), #show-less-button:not([hidden])')) return true;
     if (shelfEl.tagName === 'YTD-RICH-SHELF-RENDERER') {
       const containers = Array.from(shelfEl.querySelectorAll(':scope > #dismissible > .button-container'));
@@ -854,51 +854,125 @@
     setTimeout(enforce, 220);
   }
 
+  function setShelfQueuedExpand(shelf, gridEl, queued) {
+    const section = shelf.closest('ytd-rich-section-renderer');
+    if (queued) {
+      markShelfFooterWrapper(shelf, gridEl);
+      if (shelf.getAttribute('data-rt-queued-expand') !== 'true') {
+        shelf.setAttribute('data-rt-queued-expand', 'true');
+      }
+      if (section && section.getAttribute('data-rt-queued-expand') !== 'true') {
+        section.setAttribute('data-rt-queued-expand', 'true');
+      }
+    } else {
+      shelf.removeAttribute('data-rt-queued-expand');
+      if (section) section.removeAttribute('data-rt-queued-expand');
+    }
+  }
+
+  function resetStaleShelfExpandState(root) {
+    const scope = root || document;
+    scope
+      .querySelectorAll(
+        '[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until], [data-rt-expand-base-count], [data-rt-expanded-by-rt], [data-rt-queued-expand]'
+      )
+      .forEach((el) => {
+        el.removeAttribute('data-rt-auto-expanded');
+        el.removeAttribute('data-rt-auto-expand-tries');
+        el.removeAttribute('data-rt-expand-ts');
+        el.removeAttribute('data-rt-expanding-until');
+        el.removeAttribute('data-rt-expand-base-count');
+        el.removeAttribute('data-rt-expanded-by-rt');
+        el.removeAttribute('data-rt-queued-expand');
+      });
+  }
+
   function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false, rowGapVar = '--rt-grid-gap') {
-    const baseCountAttr = shelf.getAttribute('data-rt-expand-base-count');
+    let baseCountAttr = shelf.getAttribute('data-rt-expand-base-count');
+    const alreadyExpandedDom = isShelfExpanded(shelf);
+    const btn = findShelfExpandButton(shelf, gridEl);
+
+    // If Polymer recycled this shelf back to its collapsed initial count (e.g. 3 items) with a
+    // brand-new "Show more" button visible, clear stale expand flags so it expands without F5!
+    if (
+      !alreadyExpandedDom &&
+      btn &&
+      baseCountAttr !== null &&
+      populatedCount <= Number(baseCountAttr) &&
+      shelf.getAttribute('data-rt-expanded-by-rt') === 'true'
+    ) {
+      shelf.removeAttribute('data-rt-expanded-by-rt');
+      shelf.removeAttribute('data-rt-auto-expanded');
+      shelf.removeAttribute('data-rt-auto-expand-tries');
+      shelf.removeAttribute('data-rt-expand-base-count');
+      baseCountAttr = null;
+    }
+
     if (baseCountAttr !== null && populatedCount > Number(baseCountAttr)) {
       // A previous expand click already succeeded (e.g. 3 -> 4 at 5 cols): NEVER click again
-      // (otherwise we would click "Show less" and collapse the shelf back to 3!).
+      // (otherwise we could click "Show less" and collapse the shelf back to 3!).
+      setShelfQueuedExpand(shelf, gridEl, false);
       shelf.setAttribute('data-rt-expanded-by-rt', 'true');
       shelf.setAttribute('data-rt-auto-expanded', 'true');
       return false;
     }
-    if (shelf.getAttribute('data-rt-expanded-by-rt') === 'true' || isShelfExpanded(shelf)) {
+    if (alreadyExpandedDom) {
+      setShelfQueuedExpand(shelf, gridEl, false);
       shelf.setAttribute('data-rt-expanded-by-rt', 'true');
       shelf.setAttribute('data-rt-auto-expanded', 'true');
       return false;
     }
-    if (populatedCount >= desiredCols) return false;
+
     const tries = Number(shelf.getAttribute('data-rt-auto-expand-tries') || '0');
-    if (tries >= 3) return false;
+    if (tries >= 5) {
+      // Graceful fallback: reveal button again if all 5 attempts failed
+      setShelfQueuedExpand(shelf, gridEl, false);
+      return false;
+    }
+    if (!btn) {
+      setShelfQueuedExpand(shelf, gridEl, false);
+      return false;
+    }
+
+    // Hide the "Show more" button using opacity: 0 ONLY (preserving full 360x40px layout,
+    // display, and pointer-events so Polymer/Wiz click handlers NEVER break!) while queued
+    // — prevents the pill from flashing during fast scrolling!
+    setShelfQueuedExpand(shelf, gridEl, true);
+
     const lastTs = Number(shelf.getAttribute('data-rt-expand-ts') || '0');
-    if (tries >= 1 && Date.now() - lastTs < 1200) return false;
+    const retryCooldown = tries === 1 ? 500 : 1200;
+    if (tries >= 1 && Date.now() - lastTs < retryCooldown) return false;
 
     if (requireNearViewport) {
       const hasScrolled = window.scrollY > 40;
-      const maxPerSync = hasScrolled ? 3 : 2;
-      const expandCooldown = hasScrolled ? 110 : 320;
-      if (!hasScrolled && Date.now() - lastUserInputAt < 240) return false;
-      if (expandedThisSync >= maxPerSync) return false;
+      const maxPerSync = hasScrolled ? 4 : 2;
+      const expandCooldown = hasScrolled ? 90 : 280;
+      // At scrollY === 0, only expand shelves already in view (fast initial load).
+      // Once scrolling, safe +450px below-the-fold lookahead (0px drift thanks to scroll-guard.js
+      // blocking both scrollIntoView and .focus() in MAIN world!).
+      const bottomLookahead = hasScrolled ? window.innerHeight + 450 : window.innerHeight - 40;
+      if (!hasScrolled && Date.now() - lastUserInputAt < 200) return false;
+      if (expandedThisSync >= maxPerSync) {
+        if (!expandRecheckTimer) {
+          expandRecheckTimer = setTimeout(() => {
+            expandRecheckTimer = null;
+            scheduleSync(false);
+          }, 160);
+        }
+        return false;
+      }
       if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < expandCooldown) return false;
       const rect = shelf.getBoundingClientRect();
-      // CRITICAL: NEVER click "Show more" on an offscreen shelf below the viewport!
-      // Expanding strictly in-viewport shelves guarantees YouTube's Polymer button is hydrated
-      // AND prevents Chrome from ever scrolling down to bring an offscreen shelf into view.
-      if (rect.height < 180 || rect.top > window.innerHeight - 60 || rect.bottom < 60) {
+      if (rect.height < 180 || rect.top > bottomLookahead || rect.bottom < 40) {
         return false;
       }
     }
-
-    const btn = findShelfExpandButton(shelf, gridEl);
-    if (!btn) return false;
 
     const savedX = window.scrollX;
     const savedY = window.scrollY;
 
     // PRE-LOCK horizontal 1-row layout & mark footer wrappers BEFORE clicking,
-    // keeping the button completely untouched & visible during the click dispatch so
-    // Polymer / Wiz click handlers fire 100% reliably!
+    // keeping the button's display/height/pointer-events completely intact during click dispatch!
     applyInlineShelfGrid(gridEl, desiredCols, rowGapVar, true);
     markShelfFooterWrapper(shelf, gridEl);
     if (baseCountAttr === null) {
@@ -921,7 +995,7 @@
     const nextTries = tries + 1;
     shelf.setAttribute('data-rt-auto-expand-tries', String(nextTries));
     shelf.setAttribute('data-rt-expand-ts', String(Date.now()));
-    if (nextTries >= 3) {
+    if (nextTries >= 5) {
       shelf.setAttribute('data-rt-auto-expanded', 'true');
     }
 
@@ -978,10 +1052,10 @@
     }, 380);
     // Secondary check in case YouTube was still hydrating the shelf when Try #1 fired
     setTimeout(() => {
-      if (shelf.isConnected && shelf.getAttribute('data-rt-hide-shelf-toggle') !== 'true') {
+      if (shelf.isConnected && shelf.getAttribute('data-rt-expanded-by-rt') !== 'true') {
         scheduleSync(false);
       }
-    }, 1280);
+    }, nextTries === 1 ? 560 : 1280);
     return true;
   }
 
@@ -1113,7 +1187,7 @@
     'ytd-backstage-post-thread-renderer, ytd-post-renderer, [is-post], ytd-mini-game-card-view-model, ytd-game-card-view-model, [is-game-card], [is-mini-game-card], a[href^="/playables"]';
 
   const VIDEO_CARD_SELECTOR =
-    'yt-lockup-view-model, ytd-rich-grid-media, ytd-grid-video-renderer, ytd-grid-playlist-renderer, ytd-radio-renderer, a[href*="/watch"], a[href*="/playlist"]';
+    'yt-lockup-view-model, ytd-rich-grid-media, ytd-grid-video-renderer, ytd-grid-playlist-renderer, ytd-grid-channel-renderer, ytd-radio-renderer, a[href*="/watch"], a[href*="/playlist"]';
 
   function countVideoItemsBetweenSections(sectionA, sectionB) {
     if (!sectionA || !sectionB || sectionA === sectionB) return Infinity;
@@ -1598,6 +1672,9 @@
 
     if (active && container) {
       clearPendingTeardown();
+      if (lastManagedPathname !== '' && lastManagedPathname !== lastPathname) {
+        resetStaleShelfExpandState(container);
+      }
       lastManagedPathname = lastPathname;
       lastManagedContainer = container;
       lastManagedBrowse = container.closest('ytd-browse');
@@ -1813,31 +1890,32 @@
           }
           scrollLock = null;
         }
-        // Leading + trailing 140ms throttle for strictly IN-VIEWPORT shelves ONLY
-        // (expands shelves smoothly during continuous scrolling without EVER clicking offscreen
-        // shelves below the viewport that would cause Chrome to auto-scroll down!).
+        // Leading + trailing 100ms throttle with safe +450px below-the-fold lookahead
+        // (0px drift guaranteed by scroll-guard.js blocking scrollIntoView & .focus() in MAIN world!).
         const triggerScrollExpand = () => {
           lastScrollExpandRun = Date.now();
+          const lookahead = window.scrollY > 40 ? window.innerHeight + 450 : window.innerHeight - 40;
           const candidates = document.querySelectorAll(
-            '[data-rt-video-shelf="true"]:not([data-rt-auto-expanded="true"]), [data-rt-video-grid="true"]:not([data-rt-auto-expanded="true"])'
+            '[data-rt-video-shelf="true"]:not([data-rt-expanded-by-rt="true"]), [data-rt-video-grid="true"]:not([data-rt-expanded-by-rt="true"])'
           );
           for (const el of candidates) {
+            if (el.getAttribute('data-rt-auto-expanded') === 'true') continue;
             const r = el.getBoundingClientRect();
-            if (r.height >= 180 && r.top <= window.innerHeight - 60 && r.bottom >= 60) {
+            if (r.height >= 180 && r.top <= lookahead && r.bottom >= 40) {
               scheduleSync(false);
               return;
             }
           }
         };
         const now = Date.now();
-        if (window.scrollY > 40 && now - lastScrollExpandRun >= 140) {
+        if (window.scrollY > 40 && now - lastScrollExpandRun >= 100) {
           triggerScrollExpand();
         }
         if (scrollExpandTimer) clearTimeout(scrollExpandTimer);
         scrollExpandTimer = setTimeout(() => {
           scrollExpandTimer = null;
           triggerScrollExpand();
-        }, 140);
+        }, 100);
       },
       { passive: true }
     );

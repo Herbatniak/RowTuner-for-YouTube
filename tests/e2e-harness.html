@@ -529,7 +529,10 @@
           btn.id = 'hypeExpandBtn';
           btn.style.cssText = 'min-width:140px;height:36px;';
           btn.textContent = 'Pokaż więcej';
+          let hypeExpandedOnce = false;
           btn.addEventListener('click', () => {
+            if (hypeExpandedOnce) return;
+            hypeExpandedOnce = true;
             wrap.appendChild(makeHypeRow(7, 2));
             btn.textContent = 'Pokaż mniej';
           });

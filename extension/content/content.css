@@ -420,6 +420,12 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-grid="true"
   animation: none !important;
 }
 
+/* Opacity-only visual hide for queued "Show more" buttons during fast scrolling:
+   preserves full layout box, display, and pointer-events so Polymer/Wiz clicks NEVER fail! */
+html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-queued-expand="true"] [data-rt-shelf-footer="true"] {
+  opacity: 0 !important;
+}
+
 /* Hide redundant Show More / Show Less footer once shelf is a 1-row horizontal scrollable bar */
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] [data-rt-shelf-footer="true"],
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #more-button,
