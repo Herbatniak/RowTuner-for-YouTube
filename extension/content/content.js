@@ -814,13 +814,19 @@
     if (tries === 1 && Date.now() - lastTs < 1500) return false;
 
     if (requireNearViewport) {
-      if (Date.now() - lastUserInputAt < 260) return false;
-      if (expandedThisSync >= 2) return false;
-      if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < 350) return false;
+      const hasScrolled = window.scrollY > 40;
+      const inputCooldown = hasScrolled ? 90 : 260;
+      const maxPerSync = hasScrolled ? 4 : 2;
+      const expandCooldown = hasScrolled ? 100 : 350;
+      const bottomLookahead = hasScrolled ? window.innerHeight + 650 : window.innerHeight - 100;
+      if (Date.now() - lastUserInputAt < inputCooldown) return false;
+      if (expandedThisSync >= maxPerSync) return false;
+      if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < expandCooldown) return false;
       const rect = shelf.getBoundingClientRect();
-      // Require hydrated shelf height (>=180px) and strict in-viewport visibility so stacked
-      // skeleton shelves during document_start / SPA load never trigger a waterfall cascade!
-      if (rect.height < 180 || rect.top > window.innerHeight - 120 || rect.bottom < 40) {
+      // Require hydrated shelf height (>=180px) so skeleton shelves during document_start never cascade.
+      // Once the user starts scrolling (scrollY > 40), pre-expand up to 650px below the fold so
+      // Music / Live / Podcasts shelves are already expanded before scrolling into view!
+      if (rect.height < 180 || rect.top > bottomLookahead || rect.bottom < 40) {
         return false;
       }
     }
@@ -1071,7 +1077,7 @@
         const visuallyAdjacent =
           s1Rect.height > 0 && s2Rect.height > 0 && Math.abs(s2Rect.top - s1Rect.bottom) <= 60;
 
-        if ((currentCount < effectiveShorts && itemsBetween <= 12) || visuallyAdjacent) {
+        if ((currentCount < effectiveShorts && itemsBetween <= 40) || visuallyAdjacent) {
           isMutatingDom = true;
           try {
             for (const item of donorItems) {
@@ -1342,8 +1348,25 @@
     if (pageType !== 'home' && pageType !== 'subscriptions') return;
     if (visibleItemCount <= 0) return;
 
+    let hasUnderfilledHomeShorts = false;
+    if (pageType === 'home') {
+      const homeShorts = document.querySelectorAll(
+        'ytd-browse:not([hidden]) [data-rt-shorts-shelf="true"]:not([data-rt-merged-empty="true"]), ytd-browse:not([hidden]) [data-rt-shorts-grid="true"]:not([data-rt-merged-empty="true"])'
+      );
+      if (homeShorts.length === 1) {
+        const s = homeShorts[0];
+        const count = s.querySelectorAll('[data-rt-shorts-vis="show"]').length;
+        const targetShorts = Number(document.documentElement.style.getPropertyValue('--rt-shorts-per-row') || '8');
+        if (count > 0 && count < targetShorts) {
+          hasUnderfilledHomeShorts = true;
+        }
+      }
+    }
+
     const needsMore =
-      visibleItemCount % effectiveVideos !== 0 || visibleItemCount < effectiveVideos * 2;
+      visibleItemCount % effectiveVideos !== 0 ||
+      visibleItemCount < effectiveVideos * 2 ||
+      hasUnderfilledHomeShorts;
     if (!needsMore) return;
 
     const key = `${location.pathname}|${effectiveVideos}`;
@@ -1676,21 +1699,23 @@
           }
           scrollLock = null;
         }
-        // Debounce (280ms) so shelves ONLY expand after smooth-scroll momentum has fully stopped!
+        // Fast 100ms debounce so Music / Live / Podcasts shelves pre-expand seamlessly
+        // (including 650px lookahead below the viewport) even during rapid scrolling!
         if (scrollExpandTimer) clearTimeout(scrollExpandTimer);
         scrollExpandTimer = setTimeout(() => {
           scrollExpandTimer = null;
+          const lookahead = window.scrollY > 40 ? window.innerHeight + 650 : window.innerHeight - 100;
           const candidates = document.querySelectorAll(
             '[data-rt-video-shelf="true"]:not([data-rt-auto-expanded="true"]), [data-rt-video-grid="true"]:not([data-rt-auto-expanded="true"])'
           );
           for (const el of candidates) {
             const r = el.getBoundingClientRect();
-            if (r.height >= 180 && r.top < window.innerHeight - 120 && r.bottom > 40) {
+            if (r.height >= 180 && r.top <= lookahead && r.bottom > 40) {
               scheduleSync(false);
               return;
             }
           }
-        }, 280);
+        }, 100);
       },
       { passive: true }
     );
