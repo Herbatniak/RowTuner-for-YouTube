@@ -13,8 +13,6 @@
   let lastObservedWidth = 0;
   let resizeObserver = null;
   let mutationObserver = null;
-  let shelfIntersectionObserver = null;
-  const observedExpandShelves = new WeakSet();
   let lastScrollExpandRun = 0;
   let lastPathname = location.pathname;
   let autoLoadKey = '';
@@ -375,17 +373,15 @@
       document.querySelectorAll('[data-rt-shelf-item]').forEach((el) => {
         el.removeAttribute('data-rt-shelf-item');
       });
-      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until]').forEach((el) => {
+      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until], [data-rt-expanding-active]').forEach((el) => {
         el.removeAttribute('data-rt-auto-expanded');
         el.removeAttribute('data-rt-auto-expand-tries');
         el.removeAttribute('data-rt-expand-ts');
         el.removeAttribute('data-rt-expanding-until');
+        el.removeAttribute('data-rt-expanding-active');
       });
       document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
         el.removeAttribute('data-rt-hide-shelf-toggle');
-      });
-      document.querySelectorAll('[data-rt-will-expand]').forEach((el) => {
-        el.removeAttribute('data-rt-will-expand');
       });
       document.querySelectorAll('[data-rt-shelf-footer]').forEach((el) => {
         el.removeAttribute('data-rt-shelf-footer');
@@ -813,129 +809,94 @@
     setTimeout(enforce, 220);
   }
 
-  function setShelfWillExpand(shelf, gridEl, willExpand) {
-    const section = shelf.closest('ytd-rich-section-renderer');
-    if (willExpand) {
-      markShelfFooterWrapper(shelf, gridEl);
-      if (shelf.getAttribute('data-rt-will-expand') !== 'true') {
-        shelf.setAttribute('data-rt-will-expand', 'true');
-      }
-      if (section && section.getAttribute('data-rt-will-expand') !== 'true') {
-        section.setAttribute('data-rt-will-expand', 'true');
-      }
-      observeExpandShelf(shelf);
-    } else {
-      shelf.removeAttribute('data-rt-will-expand');
-      if (section) section.removeAttribute('data-rt-will-expand');
-    }
-  }
-
-  function observeExpandShelf(shelf) {
-    if (!shelf || typeof IntersectionObserver === 'undefined') return;
-    if (!shelfIntersectionObserver) {
-      shelfIntersectionObserver = new IntersectionObserver(
-        (entries) => {
-          if (window.scrollY <= 40) return;
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              const el = entry.target;
-              if (el.getAttribute('data-rt-auto-expanded') !== 'true') {
-                scheduleSync(false);
-                return;
-              }
-            }
-          }
-        },
-        { rootMargin: '200px 0px 900px 0px', threshold: 0 }
-      );
-    }
-    if (!observedExpandShelves.has(shelf)) {
-      observedExpandShelves.add(shelf);
-      shelfIntersectionObserver.observe(shelf);
-    }
-  }
-
   function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false, rowGapVar = '--rt-grid-gap') {
-    if (populatedCount >= desiredCols) {
-      setShelfWillExpand(shelf, gridEl, false);
-      return false;
-    }
+    if (populatedCount >= desiredCols) return false;
     const tries = Number(shelf.getAttribute('data-rt-auto-expand-tries') || '0');
-    if (tries >= 2) {
-      setShelfWillExpand(shelf, gridEl, false);
-      return false;
-    }
+    if (tries >= 4) return false;
     const lastTs = Number(shelf.getAttribute('data-rt-expand-ts') || '0');
-    if (tries === 1 && Date.now() - lastTs < 1500) return false;
-
-    const btn = findShelfFooterButton(shelf, gridEl);
-    if (!btn || btn.getAttribute('aria-expanded') === 'true') {
-      setShelfWillExpand(shelf, gridEl, false);
-      return false;
-    }
-
-    // Visually collapse the redundant "Show more" bar to 0px/opacity:0 immediately (keeping
-    // display intact so clicks work!) so users NEVER see it flash even during instant scrollbar jumps!
-    setShelfWillExpand(shelf, gridEl, true);
+    if (tries >= 1 && Date.now() - lastTs < 1200) return false;
 
     if (requireNearViewport) {
       const hasScrolled = window.scrollY > 40;
-      const maxPerSync = hasScrolled ? 4 : 2;
-      const expandCooldown = hasScrolled ? 80 : 350;
-      const bottomLookahead = hasScrolled ? window.innerHeight + 900 : window.innerHeight - 100;
-      // Only gate on lastUserInputAt at top of page; during scrolling, inert + pre-locked 1-row grid
-      // keeps scrollY rock-steady without blocking continuous slow/fast wheel scrolling!
-      if (!hasScrolled && Date.now() - lastUserInputAt < 260) return false;
+      const maxPerSync = hasScrolled ? 3 : 2;
+      const expandCooldown = hasScrolled ? 110 : 320;
+      if (!hasScrolled && Date.now() - lastUserInputAt < 240) return false;
       if (expandedThisSync >= maxPerSync) return false;
       if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < expandCooldown) return false;
       const rect = shelf.getBoundingClientRect();
-      // Require hydrated shelf height (>=180px) so skeleton shelves during document_start never cascade.
-      if (rect.height < 180 || rect.top > bottomLookahead || rect.bottom < -40) {
+      // CRITICAL: NEVER click "Show more" on an offscreen shelf below the viewport!
+      // Expanding strictly in-viewport shelves (rect.top <= innerHeight - 60 && rect.bottom >= 60)
+      // guarantees YouTube's Polymer button is hydrated AND prevents Chrome from ever scrolling
+      // down to bring an offscreen shelf into view!
+      if (rect.height < 180 || rect.top > window.innerHeight - 60 || rect.bottom < 60) {
         return false;
       }
     }
+
+    const btn = findShelfFooterButton(shelf, gridEl);
+    if (!btn || btn.getAttribute('aria-expanded') === 'true') return false;
 
     const savedX = window.scrollX;
     const savedY = window.scrollY;
 
     // PRE-LOCK horizontal 1-row layout & mark footer wrappers BEFORE clicking,
-    // but keep the button displayed & non-inert during the synchronous click dispatch so
-    // modern Wiz/ViewModel click handlers (e.g. grid-shelf-view-model) never ignore the click!
+    // keeping the button completely untouched & visible during the click dispatch so
+    // Polymer / Wiz click handlers fire 100% reliably!
     applyInlineShelfGrid(gridEl, desiredCols, rowGapVar, true);
     markShelfFooterWrapper(shelf, gridEl);
-    shelf.setAttribute('data-rt-expanding-until', String(Date.now() + 900));
+    shelf.setAttribute('data-rt-expanding-until', String(Date.now() + 1050));
+    shelf.setAttribute('data-rt-expanding-active', 'true');
+    setTimeout(() => {
+      if (shelf.isConnected) {
+        shelf.removeAttribute('data-rt-expanding-active');
+      }
+    }, 950);
 
-    shelf.setAttribute('data-rt-auto-expand-tries', String(tries + 1));
+    const nextTries = tries + 1;
+    shelf.setAttribute('data-rt-auto-expand-tries', String(nextTries));
     shelf.setAttribute('data-rt-expand-ts', String(Date.now()));
-    if (tries + 1 >= 2) {
+    if (nextTries >= 4) {
       shelf.setAttribute('data-rt-auto-expanded', 'true');
     }
 
-    const btnInsideGrid = Boolean(gridEl && gridEl.contains(btn));
-    // Block YouTube's async .focus() inside gridEl via HTML inert BEFORE Chrome can scroll 1 pixel!
-    if (!btnInsideGrid) {
-      temporarilyInert(gridEl, 380);
+    // Pre-inert EVERY potential synchronous Polymer focus target (#contents, header, and the
+    // hidden "Show less" button container that Polymer unhides & focuses inside onMoreButtonTap_!)
+    // BEFORE dispatching the click, while keeping `btn` itself 100% live and non-inert!
+    if (gridEl && !gridEl.contains(btn)) {
+      temporarilyInert(gridEl, 400);
     }
+    shelf
+      .querySelectorAll(
+        '#rich-shelf-header, #shelf-header, yt-shelf-header-layout, #less-button, #show-less-button, .less-button, .button-container'
+      )
+      .forEach((el) => {
+        if (!el.contains(btn)) {
+          temporarilyInert(el, 400);
+        }
+      });
 
-    // Only activate scrollLock when user has not recently scrolled (never fight wheel momentum!)
-    if (Date.now() - lastUserInputAt > 400) {
+    // Only activate scrollLock when user has not recently scrolled (never fight wheel/scrollbar!)
+    if (Date.now() - lastUserInputAt > 500) {
       activateScrollLock(shelf, savedX, savedY);
     }
 
-    // Dispatch MouseEvent('click') instead of btn.click() so Chrome does NOT focus-scroll the page down!
+    // ALWAYS use non-focusing MouseEvent('click') — NEVER native btn.click(), which triggers Chrome focus-scroll!
     btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window }));
-    // Hide the footer toggle immediately on the same synchronous tick (0 paint frames of flash!)
+
+    if (document.activeElement && shelf.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+
+    // Immediately hide the footer toggle AND make the entire shelf inert for async focus callbacks
     setShelfToggleHidden(shelf, gridEl, true);
-    if (btnInsideGrid) {
-      temporarilyInert(gridEl, 380);
+    temporarilyInert(shelf, 400);
+    const scope = shelf.closest('ytd-rich-section-renderer');
+    if (scope && scope !== shelf) {
+      scope.querySelectorAll('[data-rt-shelf-footer="true"]').forEach((footerWrapper) => {
+        temporarilyInert(footerWrapper, 400);
+      });
     }
-    const scope = shelf.closest('ytd-rich-section-renderer') || shelf;
-    scope.querySelectorAll('[data-rt-shelf-footer="true"]').forEach((footerWrapper) => {
-      temporarilyInert(footerWrapper, 380);
-    });
-    if (document.activeElement === btn && typeof btn.blur === 'function') {
-      btn.blur();
-    }
+
     if (Math.abs(window.scrollY - savedY) > 2 || Math.abs(window.scrollX - savedX) > 2) {
       window.scrollTo(savedX, savedY);
     }
@@ -949,6 +910,12 @@
       expandRecheckTimer = null;
       scheduleSync(false);
     }, 380);
+    // Secondary check in case YouTube was still hydrating the shelf when Try #1 fired
+    setTimeout(() => {
+      if (shelf.isConnected && shelf.getAttribute('data-rt-hide-shelf-toggle') !== 'true') {
+        scheduleSync(false);
+      }
+    }, 1280);
     return true;
   }
 
@@ -1778,31 +1745,31 @@
           }
           scrollLock = null;
         }
-        // Leading + trailing 120ms throttle (NEVER starved during continuous slow/fast wheel scroll
-        // or scrollbar drag!) with 900px below-the-fold lookahead so shelves expand before entering view.
+        // Leading + trailing 140ms throttle for strictly IN-VIEWPORT shelves ONLY
+        // (expands shelves smoothly during continuous scrolling without EVER clicking offscreen
+        // shelves below the viewport that would cause Chrome to auto-scroll down!).
         const triggerScrollExpand = () => {
           lastScrollExpandRun = Date.now();
-          const lookahead = window.scrollY > 40 ? window.innerHeight + 900 : window.innerHeight - 100;
           const candidates = document.querySelectorAll(
             '[data-rt-video-shelf="true"]:not([data-rt-auto-expanded="true"]), [data-rt-video-grid="true"]:not([data-rt-auto-expanded="true"])'
           );
           for (const el of candidates) {
             const r = el.getBoundingClientRect();
-            if (r.height >= 180 && r.top <= lookahead && r.bottom > -40) {
+            if (r.height >= 180 && r.top <= window.innerHeight - 60 && r.bottom >= 60) {
               scheduleSync(false);
               return;
             }
           }
         };
         const now = Date.now();
-        if (window.scrollY > 40 && now - lastScrollExpandRun >= 120) {
+        if (window.scrollY > 40 && now - lastScrollExpandRun >= 140) {
           triggerScrollExpand();
         }
         if (scrollExpandTimer) clearTimeout(scrollExpandTimer);
         scrollExpandTimer = setTimeout(() => {
           scrollExpandTimer = null;
           triggerScrollExpand();
-        }, 120);
+        }, 140);
       },
       { passive: true }
     );

@@ -18,7 +18,7 @@ EXCLUDED_NAMES = {".DS_Store", "Thumbs.db"}
 FIREFOX_GECKO_SETTINGS = {
     "gecko": {
         "id": "rowtuner-for-youtube@rowtuner.dev",
-        "strict_min_version": "109.0",
+        "strict_min_version": "128.0",
         "data_collection_permissions": {
             "required": ["none"],
         },

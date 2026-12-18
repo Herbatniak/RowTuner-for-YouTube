@@ -407,8 +407,14 @@
           moreBtn.addEventListener('click', () => {
             if (expandedOnce) return;
             expandedOnce = true;
+            let firstNew = null;
             for (let e = 0; e < extraOnExpand; e++) {
               appendVid(totalCount + e, false);
+              if (!firstNew) firstNew = sc.lastElementChild;
+            }
+            if (firstNew && typeof firstNew.scrollIntoView === 'function') {
+              // Exact reproduction of YouTube's a._.focusNextExpandedItem -> Element.scrollIntoView({behavior:'smooth'})
+              firstNew.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
             moreBtn.textContent = 'Pokaż mniej';
           });
@@ -627,6 +633,9 @@
           spacer.style.cssText = 'display:block;height:1400px;width:100%;';
           contents.appendChild(spacer);
           contents.appendChild(makeSubscriptionsVideoShelf('podcasts-offscreen', 3, 3, 7));
+          const tailSpacer = document.createElement('ytd-rich-section-renderer');
+          tailSpacer.style.cssText = 'display:block;height:600px;width:100%;';
+          contents.appendChild(tailSpacer);
         } else if (kind === 'subscriptions-2026') {
           history.replaceState({}, '', '/feed/subscriptions');
           // Subscriptions page: "Najtrafniejsze" (Most relevant) non-Shorts video shelf (6 videos, 3 hidden),
@@ -668,6 +677,7 @@
     })();
   </script>
 
+  <script src="/extension/content/scroll-guard.js"></script>
   <script src="/extension/shared/settings.js"></script>
   <script src="/extension/shared/grid-math.js"></script>
   <script src="/extension/content/content.js"></script>

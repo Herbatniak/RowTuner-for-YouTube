@@ -411,22 +411,6 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-grid="true"
   animation: none !important;
 }
 
-/* Visually collapse "Show more" bar on shelves queued for auto-expansion (0px height, invisible,
-   but keeping display intact so synthetic click handlers always fire without any visual flash!) */
-html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-will-expand="true"] [data-rt-shelf-footer="true"],
-html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-will-expand="true"] .button-container,
-html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-will-expand="true"] .expand-collapse-button {
-  max-height: 0 !important;
-  min-height: 0 !important;
-  height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
 /* Hide redundant Show More / Show Less footer once shelf is a 1-row horizontal scrollable bar */
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] [data-rt-shelf-footer="true"],
 html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-hide-shelf-toggle="true"] #more-button,

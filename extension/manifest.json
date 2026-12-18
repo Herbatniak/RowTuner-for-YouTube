@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RowTuner for YouTube",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "default_locale": "en",
   "description": "__MSG_extDescription__",
   "icons": {
@@ -24,6 +24,16 @@
     "storage"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "content/scroll-guard.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": [
         "https://www.youtube.com/*"

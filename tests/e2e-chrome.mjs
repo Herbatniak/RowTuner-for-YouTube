@@ -689,21 +689,19 @@ async function runTests() {
     assert.equal(podCheck.scrollable, true, 'Podcasts shelf must be horizontally scrollable');
     assert.equal(podCheck.footerHidden, true, 'Podcasts bottom "Pokaż mniej" bar must be hidden');
     assert.equal(podCheck.offscreenCount, 3, `Offscreen shelf far below fold must NOT cascade-expand prematurely (got ${podCheck.offscreenCount})`);
-    // Offscreen shelf queued for auto-expand MUST already have its "Pokaż więcej" bar collapsed to 0px/opacity:0
-    // so dragging the scrollbar straight down NEVER flashes "Pokaż więcej" — and scrolling to it MUST expand 3->10!
-    const offscreenFooterCollapsed = await cdp.eval(`(() => {
-      const f = document.querySelector('[data-test-video-shelf="podcasts-offscreen"] .yt-shelf-expand-footer');
-      if (!f) return null;
-      const cs = getComputedStyle(f);
-      return { height: f.getBoundingClientRect().height, opacity: cs.opacity };
-    })()`);
-    assert.equal(offscreenFooterCollapsed.height, 0, `Offscreen queued footer must be 0px tall (got ${offscreenFooterCollapsed.height}px)`);
-    assert.equal(offscreenFooterCollapsed.opacity, '0', 'Offscreen queued footer must have opacity: 0');
+    // Scrolling down into view MUST auto-expand offscreen shelf 3->10 with ZERO unwanted auto-scroll drift!
     await cdp.eval(`window.scrollTo(0, 1400)`);
+    const targetScrollY = await cdp.eval(`window.scrollY`);
     await new Promise((r) => setTimeout(r, 450));
     await waitFrames(cdp, 8);
-    const offscreenAfterScroll = await cdp.eval(`document.querySelectorAll('[data-test-video-shelf="podcasts-offscreen"] ytd-rich-item-renderer').length`);
-    assert.equal(offscreenAfterScroll, 10, `Offscreen shelf MUST auto-expand 3->10 once scrolled into view (got ${offscreenAfterScroll})`);
+    const afterScrollState = await cdp.eval(`({
+      count: document.querySelectorAll('[data-test-video-shelf="podcasts-offscreen"] ytd-rich-item-renderer').length,
+      footerHidden: getComputedStyle(document.querySelector('[data-test-video-shelf="podcasts-offscreen"] .yt-shelf-expand-footer')).display === 'none',
+      scrollY: window.scrollY,
+    })`);
+    assert.equal(afterScrollState.count, 10, `Offscreen shelf MUST auto-expand 3->10 once scrolled into view (got ${afterScrollState.count})`);
+    assert.equal(afterScrollState.footerHidden, true, 'Expanded offscreen shelf footer must be hidden');
+    assert.ok(Math.abs(afterScrollState.scrollY - targetScrollY) <= 2, `Expanding scrolled-in shelf must NEVER auto-scroll the page (expected ${targetScrollY}, got ${afterScrollState.scrollY})`);
     await cdp.eval(`window.scrollTo(0, 0)`);
     await waitFrames(cdp, 4);
     await cdp.eval(`document.querySelector('[data-test-video-shelf="podcasts-recommended"] .rt-scroll-next').click()`);
