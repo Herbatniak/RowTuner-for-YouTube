@@ -316,7 +316,16 @@ html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-merged-empty="true
   display: none !important;
 }
 
-/* Sleek arrow-less horizontal scrollable Shorts strip (light & dark theme adaptive) */
+/* Sleek arrow-less horizontal scrollable Shorts strip (light & dark theme adaptive).
+   In Chromium 121+, ytd-app sets scrollbar-color which inherits and disables ::-webkit-scrollbar
+   unless explicitly reset back to auto! */
+@supports selector(::-webkit-scrollbar) {
+  html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"] {
+    scrollbar-color: auto !important;
+    scrollbar-width: auto !important;
+  }
+}
+
 @supports not selector(::-webkit-scrollbar) {
   html[data-rt-active="true"] ytd-browse:not([hidden]) [data-rt-shorts-scroll="true"] {
     scrollbar-width: thin !important;

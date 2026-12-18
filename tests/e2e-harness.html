@@ -629,6 +629,59 @@
         } else if (kind === 'music-live-podcasts-2026') {
           history.replaceState({}, '', '/podcasts');
           contents.appendChild(makeSubscriptionsVideoShelf('podcasts-recommended', 3, 3, 7));
+          // Exact "Gry RPG" reproduction: starts at 3 items, expands to ONLY 4 items (< 6 cols!),
+          // with separate #1 ("Pokaż więcej") and #2 ("Pokaż mniej") .button-container wrappers.
+          // RowTuner must expand 3->4, hide "Pokaż mniej", and NEVER click "Pokaż mniej" to collapse back to 3!
+          const rpgSec = document.createElement('ytd-rich-section-renderer');
+          rpgSec.dataset.testVideoShelf = 'podcasts-small-rpg';
+          const rpgShelf = document.createElement('ytd-rich-shelf-renderer');
+          const rpgDism = document.createElement('div');
+          rpgDism.id = 'dismissible';
+          const rpgContents = document.createElement('div');
+          rpgContents.id = 'contents';
+          for (let i = 0; i < 3; i++) {
+            const v = makeModernVideo(5000 + i);
+            delete v.dataset.vid;
+            rpgContents.appendChild(v);
+          }
+          const moreCont = document.createElement('div');
+          moreCont.className = 'button-container style-scope ytd-rich-shelf-renderer';
+          const moreB = document.createElement('button');
+          moreB.type = 'button';
+          moreB.style.cssText = 'min-width:140px;height:36px;';
+          moreB.textContent = 'Pokaż więcej';
+          moreCont.appendChild(moreB);
+          const lessCont = document.createElement('div');
+          lessCont.className = 'button-container style-scope ytd-rich-shelf-renderer';
+          lessCont.style.display = 'none';
+          const lessB = document.createElement('button');
+          lessB.type = 'button';
+          lessB.className = 'rpg-less-btn';
+          lessB.style.cssText = 'min-width:140px;height:36px;';
+          lessB.textContent = 'Pokaż mniej';
+          lessCont.appendChild(lessB);
+          moreB.addEventListener('click', () => {
+            if (rpgContents.children.length === 3) {
+              const v4 = makeModernVideo(5003);
+              delete v4.dataset.vid;
+              rpgContents.appendChild(v4);
+              moreCont.style.display = 'none';
+              lessCont.style.display = 'block';
+            }
+          });
+          lessB.addEventListener('click', () => {
+            if (rpgContents.children.length === 4) {
+              rpgContents.lastElementChild.remove();
+              lessCont.style.display = 'none';
+              moreCont.style.display = 'block';
+            }
+          });
+          rpgDism.appendChild(rpgContents);
+          rpgDism.appendChild(moreCont);
+          rpgDism.appendChild(lessCont);
+          rpgShelf.appendChild(rpgDism);
+          rpgSec.appendChild(rpgShelf);
+          contents.appendChild(rpgSec);
           const spacer = document.createElement('ytd-rich-section-renderer');
           spacer.style.cssText = 'display:block;height:1400px;width:100%;';
           contents.appendChild(spacer);

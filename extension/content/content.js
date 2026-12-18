@@ -34,6 +34,7 @@
   let pendingTeardownTimer = null;
   let pendingTeardownObserver = null;
   const inertTimers = new WeakMap();
+  const expandingGuardTimers = new WeakMap();
   const shelfScrollTargets = new WeakMap();
   const mergedItemOrigins = new Map();
 
@@ -373,12 +374,17 @@
       document.querySelectorAll('[data-rt-shelf-item]').forEach((el) => {
         el.removeAttribute('data-rt-shelf-item');
       });
-      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until], [data-rt-expanding-active]').forEach((el) => {
+      document.querySelectorAll('[data-rt-auto-expanded], [data-rt-auto-expand-tries], [data-rt-expand-ts], [data-rt-expanding-until], [data-rt-expanding-active], [data-rt-expand-base-count], [data-rt-expanded-by-rt]').forEach((el) => {
+        const gt = expandingGuardTimers.get(el);
+        if (gt) clearTimeout(gt);
+        expandingGuardTimers.delete(el);
         el.removeAttribute('data-rt-auto-expanded');
         el.removeAttribute('data-rt-auto-expand-tries');
         el.removeAttribute('data-rt-expand-ts');
         el.removeAttribute('data-rt-expanding-until');
         el.removeAttribute('data-rt-expanding-active');
+        el.removeAttribute('data-rt-expand-base-count');
+        el.removeAttribute('data-rt-expanded-by-rt');
       });
       document.querySelectorAll('[data-rt-hide-shelf-toggle]').forEach((el) => {
         el.removeAttribute('data-rt-hide-shelf-toggle');
@@ -542,9 +548,40 @@
     return null;
   }
 
+  const COLLAPSE_LABEL_RE =
+    /^(show less|pokaż mniej|mostrar menos|weniger anzeigen|afficher moins|一部を表示|간략히 보기)$/i;
+
+  function isCollapseButton(shelf, btn) {
+    if (!btn) return false;
+    if (btn.getAttribute('aria-expanded') === 'true') return true;
+    if (btn.closest('#less-button, #show-less-button, .less-button, [class*="ShowLess"], [class*="show-less"]')) {
+      return true;
+    }
+    if (shelf && shelf.tagName === 'YTD-RICH-SHELF-RENDERER') {
+      const containers = Array.from(shelf.querySelectorAll(':scope > #dismissible > .button-container'));
+      if (containers.length >= 2) {
+        const idx = containers.findIndex((c) => c.contains(btn));
+        if (idx >= 1) return true;
+      }
+    }
+    const label = (btn.textContent || '').trim();
+    if (label && COLLAPSE_LABEL_RE.test(label)) return true;
+    return false;
+  }
+
   function isShelfExpanded(shelfEl) {
+    if (!shelfEl) return false;
     if (shelfEl.hasAttribute('is-expanded')) return true;
-    if (shelfEl.querySelector('#less-button:not([hidden])')) return true;
+    if (shelfEl.getAttribute('data-rt-expanded-by-rt') === 'true') return true;
+    if (shelfEl.querySelector('#less-button:not([hidden]), #show-less-button:not([hidden])')) return true;
+    if (shelfEl.tagName === 'YTD-RICH-SHELF-RENDERER') {
+      const containers = Array.from(shelfEl.querySelectorAll(':scope > #dismissible > .button-container'));
+      if (containers.length >= 2) {
+        const moreDisp = getComputedStyle(containers[0]).display;
+        const lessDisp = getComputedStyle(containers[1]).display;
+        if (moreDisp === 'none' && lessDisp !== 'none') return true;
+      }
+    }
     const moreBtn = shelfEl.querySelector('#more-button, .ytGridShelfViewModelGridShelfShowMoreButton');
     if (moreBtn && moreBtn.getAttribute('aria-expanded') === 'true') return true;
     return false;
@@ -739,8 +776,16 @@
     return matched;
   }
 
-  function findShelfFooterButton(shelf, gridEl) {
-    return findAllShelfFooterButtons(shelf, gridEl)[0] || null;
+  function findShelfExpandButton(shelf, gridEl) {
+    const btns = findAllShelfFooterButtons(shelf, gridEl);
+    for (const btn of btns) {
+      if (isCollapseButton(shelf, btn)) continue;
+      if (getComputedStyle(btn).display === 'none') continue;
+      const rect = btn.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 16) continue;
+      return btn;
+    }
+    return null;
   }
 
   function setShelfToggleHidden(shelf, gridEl, hide) {
@@ -810,9 +855,22 @@
   }
 
   function tryAutoExpandShelf(shelf, gridEl, populatedCount, desiredCols, requireNearViewport = false, rowGapVar = '--rt-grid-gap') {
+    const baseCountAttr = shelf.getAttribute('data-rt-expand-base-count');
+    if (baseCountAttr !== null && populatedCount > Number(baseCountAttr)) {
+      // A previous expand click already succeeded (e.g. 3 -> 4 at 5 cols): NEVER click again
+      // (otherwise we would click "Show less" and collapse the shelf back to 3!).
+      shelf.setAttribute('data-rt-expanded-by-rt', 'true');
+      shelf.setAttribute('data-rt-auto-expanded', 'true');
+      return false;
+    }
+    if (shelf.getAttribute('data-rt-expanded-by-rt') === 'true' || isShelfExpanded(shelf)) {
+      shelf.setAttribute('data-rt-expanded-by-rt', 'true');
+      shelf.setAttribute('data-rt-auto-expanded', 'true');
+      return false;
+    }
     if (populatedCount >= desiredCols) return false;
     const tries = Number(shelf.getAttribute('data-rt-auto-expand-tries') || '0');
-    if (tries >= 4) return false;
+    if (tries >= 3) return false;
     const lastTs = Number(shelf.getAttribute('data-rt-expand-ts') || '0');
     if (tries >= 1 && Date.now() - lastTs < 1200) return false;
 
@@ -825,16 +883,15 @@
       if (expandedThisSync === 0 && Date.now() - lastVideoExpandAt < expandCooldown) return false;
       const rect = shelf.getBoundingClientRect();
       // CRITICAL: NEVER click "Show more" on an offscreen shelf below the viewport!
-      // Expanding strictly in-viewport shelves (rect.top <= innerHeight - 60 && rect.bottom >= 60)
-      // guarantees YouTube's Polymer button is hydrated AND prevents Chrome from ever scrolling
-      // down to bring an offscreen shelf into view!
+      // Expanding strictly in-viewport shelves guarantees YouTube's Polymer button is hydrated
+      // AND prevents Chrome from ever scrolling down to bring an offscreen shelf into view.
       if (rect.height < 180 || rect.top > window.innerHeight - 60 || rect.bottom < 60) {
         return false;
       }
     }
 
-    const btn = findShelfFooterButton(shelf, gridEl);
-    if (!btn || btn.getAttribute('aria-expanded') === 'true') return false;
+    const btn = findShelfExpandButton(shelf, gridEl);
+    if (!btn) return false;
 
     const savedX = window.scrollX;
     const savedY = window.scrollY;
@@ -844,18 +901,27 @@
     // Polymer / Wiz click handlers fire 100% reliably!
     applyInlineShelfGrid(gridEl, desiredCols, rowGapVar, true);
     markShelfFooterWrapper(shelf, gridEl);
+    if (baseCountAttr === null) {
+      shelf.setAttribute('data-rt-expand-base-count', String(populatedCount));
+    }
     shelf.setAttribute('data-rt-expanding-until', String(Date.now() + 1050));
+    const prevGuard = expandingGuardTimers.get(shelf);
+    if (prevGuard) clearTimeout(prevGuard);
     shelf.setAttribute('data-rt-expanding-active', 'true');
-    setTimeout(() => {
-      if (shelf.isConnected) {
-        shelf.removeAttribute('data-rt-expanding-active');
-      }
-    }, 950);
+    expandingGuardTimers.set(
+      shelf,
+      setTimeout(() => {
+        expandingGuardTimers.delete(shelf);
+        if (shelf.isConnected) {
+          shelf.removeAttribute('data-rt-expanding-active');
+        }
+      }, 1200)
+    );
 
     const nextTries = tries + 1;
     shelf.setAttribute('data-rt-auto-expand-tries', String(nextTries));
     shelf.setAttribute('data-rt-expand-ts', String(Date.now()));
-    if (nextTries >= 4) {
+    if (nextTries >= 3) {
       shelf.setAttribute('data-rt-auto-expanded', 'true');
     }
 
@@ -966,10 +1032,11 @@
     const measuredCount = visibleRenderedCount > 0 ? visibleRenderedCount : populatedItems.length;
     const expandingPending = Number(shelf.getAttribute('data-rt-expanding-until') || '0') > Date.now();
     const scrollable = measuredCount > effectiveVideos || expandingPending;
+    const hideToggle = scrollable || shelf.getAttribute('data-rt-expanded-by-rt') === 'true' || isShelfExpanded(shelf);
 
     applyInlineShelfGrid(gridEl, effectiveVideos, '--rt-row-gap', scrollable);
     syncScrollButtons(shelf, gridEl, scrollable);
-    setShelfToggleHidden(shelf, gridEl, scrollable);
+    setShelfToggleHidden(shelf, gridEl, hideToggle);
     resetSectionContentMargins(shelf);
   }
 
@@ -1034,10 +1101,11 @@
 
     const expandingPending = Number(shelf.getAttribute('data-rt-expanding-until') || '0') > Date.now();
     const scrollable = measuredCount > finalCols || expandingPending;
+    const hideToggle = scrollable || shelf.getAttribute('data-rt-expanded-by-rt') === 'true' || isShelfExpanded(shelf);
     shelf.style.setProperty('--rt-shelf-shorts-cols', String(finalCols));
     applyInlineShelfGrid(gridEl, finalCols, '--rt-grid-gap', scrollable);
     syncScrollButtons(shelf, gridEl, scrollable);
-    setShelfToggleHidden(shelf, gridEl, scrollable);
+    setShelfToggleHidden(shelf, gridEl, hideToggle);
     resetSectionContentMargins(shelf);
   }
 

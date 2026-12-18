@@ -689,8 +689,19 @@ async function runTests() {
     assert.equal(podCheck.scrollable, true, 'Podcasts shelf must be horizontally scrollable');
     assert.equal(podCheck.footerHidden, true, 'Podcasts bottom "Pokaż mniej" bar must be hidden');
     assert.equal(podCheck.offscreenCount, 3, `Offscreen shelf far below fold must NOT cascade-expand prematurely (got ${podCheck.offscreenCount})`);
+    // Verify "Gry RPG" (3->4 at 6 cols) expands to 4, NEVER re-collapses back to 3 after retry cooldown, and hides "Pokaż mniej"!
+    await new Promise((r) => setTimeout(r, 1400));
+    await waitFrames(cdp, 6);
+    const rpgState = await cdp.eval(`(() => {
+      const sec = document.querySelector('[data-test-video-shelf="podcasts-small-rpg"]');
+      const count = sec.querySelectorAll('ytd-rich-item-renderer').length;
+      const lessCont = sec.querySelectorAll('.button-container')[1];
+      return { count, lessHidden: lessCont ? getComputedStyle(lessCont).display === 'none' : true };
+    })()`);
+    assert.equal(rpgState.count, 4, `Gry RPG (3->4) MUST stay at 4 items and NEVER re-collapse via "Pokaż mniej" (got ${rpgState.count})`);
+    assert.equal(rpgState.lessHidden, true, 'Gry RPG redundant "Pokaż mniej" button must be hidden');
     // Scrolling down into view MUST auto-expand offscreen shelf 3->10 with ZERO unwanted auto-scroll drift!
-    await cdp.eval(`window.scrollTo(0, 1400)`);
+    await cdp.eval(`window.scrollTo(0, 1750)`);
     const targetScrollY = await cdp.eval(`window.scrollY`);
     await new Promise((r) => setTimeout(r, 450));
     await waitFrames(cdp, 8);
